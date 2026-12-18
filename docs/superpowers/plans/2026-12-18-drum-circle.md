@@ -657,12 +657,12 @@ No code. Done when every verification command prints what's listed.
   ```
   Unreadable summary: `id` parsed from the filename, `name` = filename. `schemaVersion > 1` → `unsupportedSchema`.
 
-- [ ] **Step 1: Write the failing tests** (each uses a fresh `FileManager.default.temporaryDirectory/UUID()`):
+- [x] **Step 1: Write the failing tests** (each uses a fresh `FileManager.default.temporaryDirectory/UUID()`):
   `saveThenLoadRoundTrips`, `listIsNewestFirst`, `corruptFileDoesNotHideOthers` (write `"{"` to `<uuid>.json` beside
   two good songs → 3 summaries, exactly 1 with `isReadable == false`), `futureSchemaIsRejected`,
   `duplicateGetsNewIDAndName`, `deleteRemovesFile`, `loadMissingThrowsNotFound`.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `"JSON song store"`.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `"JSON song store"`.
 
 ---
 
