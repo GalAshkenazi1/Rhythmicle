@@ -2,11 +2,13 @@
 public enum Timing {
     /// The hit's beat within the bar, always in `0..<barLength`. A hit pulled ahead of the downbeat wraps to the end
     /// of the bar. Swing delays odd steps, and only on rings with an even step count.
+    /// A bar without a positive length puts everything on its downbeat.
     public static func position(of hit: Hit, stepCount: Int, barLength: Double, swing: Double) -> Double {
-        let stepLength = barLength / Double(stepCount)
-        var position = (Double(hit.step) + hit.offset) * stepLength
+        guard barLength > 0 else { return 0 }
+        // Multiply before dividing: then only the division rounds, and rings that meet land on exactly the same beat.
+        var position = (Double(hit.step) + hit.offset) * barLength / Double(stepCount)
         if stepCount.isMultiple(of: 2), !hit.step.isMultiple(of: 2) {
-            position += (2 * swing - 1) * stepLength
+            position += (2 * swing - 1) * barLength / Double(stepCount)
         }
         position = position.truncatingRemainder(dividingBy: barLength)
         if position < 0 { position += barLength }

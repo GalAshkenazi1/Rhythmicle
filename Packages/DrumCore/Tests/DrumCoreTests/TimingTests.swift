@@ -95,3 +95,25 @@ func tinyNegativeOffsetStaysInsideTheBar(size: Double) {
     #expect(visited.map(\.step) == [0, 3, 1])
     #expect(box.ringHits().map(\.step) == [0, 1, 3])
 }
+/// Rings with different step counts that meet must land on exactly the same beat, or the two drums flam.
+@Test(arguments: [Meter(4, 4), Meter(7, 8), Meter(3, 4)])
+func coincidentStepsHaveEqualPositions(meter: Meter) {
+    func position(_ step: Int, _ stepCount: Int) -> Double {
+        Timing.position(of: Hit(step: step), stepCount: stepCount, barLength: meter.quarterNotesPerBar, swing: 0.5)
+    }
+    for n in 2...32 {
+        for m in 2...32 {
+            for i in 0..<n where (i * m).isMultiple(of: n) {
+                let j = i * m / n
+                #expect(position(i, n) == position(j, m), "step \(i) of \(n) and step \(j) of \(m)")
+            }
+        }
+    }
+}
+@Test(arguments: [-4.0, -0.0, 0, -Double.infinity, Double.nan])
+func barWithoutLengthPutsEverythingOnTheDownbeat(barLength: Double) {
+    for step in 0..<4 {
+        let hit = Hit(step: step, offset: 0.25)
+        #expect(Timing.position(of: hit, stepCount: 4, barLength: barLength, swing: 0.6) == 0)
+    }
+}
