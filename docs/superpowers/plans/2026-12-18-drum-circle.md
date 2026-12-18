@@ -548,16 +548,15 @@ No code. Done when every verification command prints what's listed.
   `deleteBox(_:) -> Bool` (false if last; removes its chain entries), `renameBox(_:to:)`,
   `setMeter(_:boxID:)`, `setBPMOverride(_:boxID:)`, `setFeel(_:boxID:)`, `setTint(_:boxID:)`, `setStyle(_:boxID:ring:)`,
   `moveRing(from:to:boxID:)`, `appendChainEntry(boxID:repeats:)`,
-  `removeChainEntry(at:)`, `moveChainEntry(from:to:)`, `setRepeats(_:at:)` (clamped 1…16),
-  `setStyle(_:boxID:ring:)`, `setTint(_:boxID:)`.
+  `removeChainEntry(at:)`, `moveChainEntry(from:to:)`, `setRepeats(_:at:)` (clamped 1…16).
 
-- [ ] **Step 1: Write the failing tests** — one `@Test` per operation, each asserting the changed field and that
+- [x] **Step 1: Write the failing tests** — one `@Test` per operation, each asserting the changed field and that
   `validate()` stays empty; plus `addBoxNamesNextFreeLetter` (delete B from A,B,C → new box is "B"),
   `addRingStopsAtEight`, `deleteLastBoxRefused`, `deleteBoxRemovesChainEntries`, `moveChainEntryReorders`
-  (`[A,B,C]` move 0→2 gives `[B,C,A]` using SwiftUI `move` semantics, i.e. `to` is the destination *before* removal
-  → document which and test it).
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `"Song editing operations"`.
+  (`[A,B,C]` move 0→2 gives `[B,C,A]`: `to` is the final index of the moved element, not SwiftUI's `onMove`
+  destination; same for `moveRing`).
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `"Song editing operations"`.
 
 ### Task 8: Genre presets (14, incl. the reference-video beats)
 
