@@ -333,7 +333,7 @@ No code. Done when every verification command prints what's listed.
     var ringIndex: Int; var step: Int }`
   - `extension Box { func ringHits() -> [RingHit] }` — sorted by beat, mute/solo applied (spec §5).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   ```swift
   @Test func straightSixteenths() {
       #expect(Timing.position(of: Hit(step: 4), stepCount: 16, barLength: 4, swing: 0.5) == 1.0)
@@ -370,10 +370,10 @@ No code. Done when every verification command prints what's listed.
       #expect(Set(box.ringHits().map(\.voice)) == [.kick, .closedHat])
   }
   ```
-- [ ] **Step 2: Run** `./scripts/test-core.sh --filter TimingTests` → FAIL.
-- [ ] **Step 3: Implement.** `stepLen = barLength / N`; `pos = (step + offset) × stepLen`; if `N` even and `step` odd add
+- [x] **Step 2: Run** `./scripts/test-core.sh --filter TimingTests` → FAIL.
+- [x] **Step 3: Implement.** `stepLen = barLength / N`; `pos = (step + offset) × stepLen`; if `N` even and `step` odd add
   `(2·swing − 1) × stepLen`; wrap with `truncatingRemainder` into `0..<barLength`.
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `"Hit timing with swing, offsets, polyrhythm"`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `"Hit timing with swing, offsets, polyrhythm"`.
 
 ### Task 4: Humanize and loudness
 
