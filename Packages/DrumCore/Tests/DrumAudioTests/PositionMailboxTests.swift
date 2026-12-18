@@ -85,22 +85,61 @@ private extension PlaybackPosition {
     #expect(mailbox.read() == PlaybackPosition(allFieldsFrom: writes))
 }
 
-/// A render thread stopped in the middle of a write must not hang the screen.
-@Test func readGivesUpOnAnUnfinishedWrite() {
-    let untouched = PositionMailbox()
-    untouched.beginWrite()
-    #expect(untouched.read() == .stopped)
+/// A write that has filled in every field but is not completed.
+private let unfinished = PositionFields(PlaybackPosition(allFieldsFrom: 1_000))
 
+/// Wherever the writer is stopped in the middle of a write, the one before it stays readable.
+@Test(arguments: [1, 2, 3, 50]) func firstReadDuringAnUnfinishedWriteIsTheLastCompletedOne(writes: Int) {
     let mailbox = PositionMailbox()
-    let first = PlaybackPosition(allFieldsFrom: 1)
-    mailbox.write(first)
-    #expect(mailbox.read() == first)
-    mailbox.beginWrite()
-    #expect(mailbox.read() == first)
-    mailbox.endWrite()
-    let second = PlaybackPosition(allFieldsFrom: 2)
-    mailbox.write(second)
-    #expect(mailbox.read() == second)
+    for n in 1...writes { mailbox.write(PlaybackPosition(allFieldsFrom: n)) }
+    mailbox.beginWrite(unfinished)
+    #expect(mailbox.read() == PlaybackPosition(allFieldsFrom: writes))
+}
+
+@Test func unreadWritesAreNotForgottenDuringAnUnfinishedWrite() {
+    let mailbox = PositionMailbox()
+    mailbox.beginWrite(unfinished)
+    #expect(mailbox.read() == .stopped)
+    let other = PositionMailbox()
+    other.write(PlaybackPosition(allFieldsFrom: 1))
+    #expect(other.read() == PlaybackPosition(allFieldsFrom: 1))
+    for n in 2...101 { other.write(PlaybackPosition(allFieldsFrom: n)) }
+    other.beginWrite(unfinished)
+    #expect(other.read() == PlaybackPosition(allFieldsFrom: 101))
+}
+
+@Test func readIsNeverOlderThanTheLastWriteCompletedBeforeIt() {
+    let writes = 1_000_000
+    let mailbox = PositionMailbox()
+    let completed = Counter()
+    let position = PlaybackPosition(allFieldsFrom: 1)
+    let writer = BackgroundThread {
+        var position = position
+        for n in 1...writes {
+            position.repeatIndex = n
+            mailbox.write(position)
+            completed.set(n)
+        }
+    }
+    var stale = 0
+    var worst = 0
+    var reads = 0
+    while completed.value < writes {
+        let before = completed.value
+        let age = before - mailbox.read().repeatIndex
+        if age > 0 { stale += 1 }
+        worst = max(worst, age)
+        reads += 1
+    }
+    writer.join()
+    #expect(stale == 0, "\(stale) of \(reads) reads, by up to \(worst) writes")
+    #expect(reads > 100)
+}
+
+private final class Counter: Sendable {
+    private let count = Atomic<Int>(0)
+    var value: Int { count.load(ordering: .acquiring) }
+    func set(_ value: Int) { count.store(value, ordering: .releasing) }
 }
 
 private final class Flag: Sendable {

@@ -46,134 +46,181 @@ public struct PlaybackPosition: Sendable, Equatable {
 
 /// Holds the latest playback position. The audio thread writes it; the screen and others read it.
 ///
-/// Only one thread may write, and writing never waits, locks or allocates. Any number of threads may read. Reading
-/// takes a lock that only readers share, so do not read on the audio thread.
+/// Only one thread may write; any number may read. Neither side locks or allocates, and writing never waits.
 ///
-/// This is a seqlock: `sequence` is odd during a write, and a read counts only if it saw the same even number before
-/// and after. The fields are relaxed atomics, which can be reordered, so two fences keep them inside those bounds:
-/// - The writer's releasing fence comes after the odd number and before the fields; the reader's acquiring fence comes
-///   after the fields and before the second look at `sequence`. A reader that saw any field of a write therefore also
-///   sees that write's odd number, or a later one, and drops the copy.
-/// - The even number is stored releasing and first loaded acquiring, so a reader that sees it sees all its fields.
+/// There are two copies. Write number n fills copy n % 2 and then sets `completed` to n, so the copy that `completed`
+/// points to is whole even if the writer is suspended in the middle of the next write. Each copy also carries the
+/// number of the write that last began to fill it. A reader copies the fields and keeps them only if that number is
+/// still n; otherwise the writer has lapped it, and it starts again from the newer `completed`.
+///
+/// The fields are relaxed atomics, which ARM may reorder. This is what keeps them in their place:
+/// - `completed` is stored releasing and loaded acquiring. A reader that sees n sees all of write n, or later fields.
+/// - The writer's releasing fence comes after the copy's number and before its fields; the reader's acquiring fence
+///   comes after the fields and before the number. A reader that got any field of a later write therefore sees that
+///   write's number too, or a later one, and drops the fields.
+/// - The number is stored releasing and loaded acquiring. A reader that sees a later write's number thus sees, on its
+///   next try, the `completed` of the write before that one. So each try that fails means a newer completed position,
+///   and a suspended writer costs a reader at most one.
 public final class PositionMailbox: @unchecked Sendable {
-    private let sequence = Atomic<UInt64>(0)
+    /// The number of the last completed write. 0 stands for `PlaybackPosition.stopped`, put in place by `init`.
+    private let completed = Atomic<UInt64>(0)
+    private let evenWrites = Copy()
+    private let oddWrites = Copy()
 
-    // Initially the same as `PlaybackPosition.stopped`.
-    private let flags = Atomic<UInt64>(0)
-    private let absoluteBeat = Atomic<UInt64>(0)
-    private let barStartBeat = Atomic<UInt64>(0)
-    private let barLengthBeats = Atomic<UInt64>(0)
-    private let bpm = Atomic<UInt64>(0)
-    private let hostTimeSeconds = Atomic<UInt64>(0)
-    private let repeatIndex = Atomic<Int>(0)
-    private let repeatCount = Atomic<Int>(1)
-    private let boxID = AtomicID()
-    private let queuedBoxID = AtomicID()
-    private let chainEntryID = AtomicID()
-
-    /// The newest position any reader has copied whole, and its sequence number. The writer never touches it.
-    private let lastRead = Mutex((sequence: UInt64(0), position: PlaybackPosition.stopped))
-
-    /// A write takes well under a microsecond, so this many tries outlast any write that is making progress.
-    private static let readAttempts = 100
-
-    public init() {}
+    public init() {
+        evenWrites.store(PositionFields(.stopped))
+    }
 
     /// Audio thread only.
     public func write(_ p: PlaybackPosition) {
-        var flags: Flags = []
+        let fields = PositionFields(p)
+        beginWrite(fields)
+        completed.store(completed.load(ordering: .relaxed) &+ 1, ordering: .releasing)
+    }
+
+    /// The latest completed position, never older than the last one completed before the call. Tries again only when the
+    /// writer completes another write in the meantime; at one write per audio block that is at most once in practice.
+    public func read() -> PlaybackPosition {
+        while true {
+            let number = completed.load(ordering: .acquiring)
+            let fields = number.isMultiple(of: 2)
+                ? evenWrites.load(ifWrittenBy: number)
+                : oddWrites.load(ifWrittenBy: number)
+            if let fields { return fields.position }
+        }
+    }
+
+    /// Everything but completing the write. Internal so that tests can leave one unfinished.
+    func beginWrite(_ fields: PositionFields) {
+        let number = completed.load(ordering: .relaxed) &+ 1
+        if number.isMultiple(of: 2) {
+            evenWrites.store(fields, number: number)
+        } else {
+            oddWrites.store(fields, number: number)
+        }
+    }
+
+    private struct Copy: ~Copyable {
+        /// The write that last began to fill this copy.
+        private let number = Atomic<UInt64>(0)
+        private let flags = Atomic<UInt64>(0)
+        private let absoluteBeat = Atomic<UInt64>(0)
+        private let barStartBeat = Atomic<UInt64>(0)
+        private let barLengthBeats = Atomic<UInt64>(0)
+        private let bpm = Atomic<UInt64>(0)
+        private let hostTimeSeconds = Atomic<UInt64>(0)
+        private let repeatIndex = Atomic<Int>(0)
+        private let repeatCount = Atomic<Int>(0)
+        private let boxID = AtomicPair()
+        private let queuedBoxID = AtomicPair()
+        private let chainEntryID = AtomicPair()
+
+        func store(_ fields: PositionFields, number: UInt64 = 0) {
+            self.number.store(number, ordering: .releasing)
+            atomicMemoryFence(ordering: .releasing)
+            flags.store(fields.flags.rawValue, ordering: .relaxed)
+            absoluteBeat.store(fields.absoluteBeat, ordering: .relaxed)
+            barStartBeat.store(fields.barStartBeat, ordering: .relaxed)
+            barLengthBeats.store(fields.barLengthBeats, ordering: .relaxed)
+            bpm.store(fields.bpm, ordering: .relaxed)
+            hostTimeSeconds.store(fields.hostTimeSeconds, ordering: .relaxed)
+            repeatIndex.store(fields.repeatIndex, ordering: .relaxed)
+            repeatCount.store(fields.repeatCount, ordering: .relaxed)
+            boxID.store(fields.boxID)
+            queuedBoxID.store(fields.queuedBoxID)
+            chainEntryID.store(fields.chainEntryID)
+        }
+
+        /// Nil if a later write has begun to fill this copy.
+        func load(ifWrittenBy expected: UInt64) -> PositionFields? {
+            let fields = PositionFields(
+                flags: PositionFlags(rawValue: flags.load(ordering: .relaxed)),
+                absoluteBeat: absoluteBeat.load(ordering: .relaxed),
+                barStartBeat: barStartBeat.load(ordering: .relaxed),
+                barLengthBeats: barLengthBeats.load(ordering: .relaxed),
+                bpm: bpm.load(ordering: .relaxed),
+                hostTimeSeconds: hostTimeSeconds.load(ordering: .relaxed),
+                repeatIndex: repeatIndex.load(ordering: .relaxed),
+                repeatCount: repeatCount.load(ordering: .relaxed),
+                boxID: boxID.load(),
+                queuedBoxID: queuedBoxID.load(),
+                chainEntryID: chainEntryID.load())
+            atomicMemoryFence(ordering: .acquiring)
+            return number.load(ordering: .acquiring) == expected ? fields : nil
+        }
+    }
+}
+
+/// A position as the words that the mailbox stores. Converting is done outside the copying, to keep that short.
+struct PositionFields {
+    var flags: PositionFlags
+    var absoluteBeat, barStartBeat, barLengthBeats, bpm, hostTimeSeconds: UInt64
+    var repeatIndex, repeatCount: Int
+    /// Zero if the flags say there is none.
+    var boxID, queuedBoxID, chainEntryID: SIMD2<UInt64>
+}
+
+extension PositionFields {
+    init(_ p: PlaybackPosition) {
+        var flags: PositionFlags = []
         if p.isPlaying { flags.insert(.isPlaying) }
         if p.isCountIn { flags.insert(.isCountIn) }
         if p.mode == .chain { flags.insert(.isChain) }
         if p.boxID != nil { flags.insert(.hasBox) }
         if p.queuedBoxID != nil { flags.insert(.hasQueuedBox) }
         if p.chainEntryID != nil { flags.insert(.hasChainEntry) }
-
-        beginWrite()
-        self.flags.store(flags.rawValue, ordering: .relaxed)
-        absoluteBeat.store(p.absoluteBeat.bitPattern, ordering: .relaxed)
-        barStartBeat.store(p.barStartBeat.bitPattern, ordering: .relaxed)
-        barLengthBeats.store(p.barLengthBeats.bitPattern, ordering: .relaxed)
-        bpm.store(p.bpm.bitPattern, ordering: .relaxed)
-        hostTimeSeconds.store(p.hostTimeSeconds.bitPattern, ordering: .relaxed)
-        repeatIndex.store(p.repeatIndex, ordering: .relaxed)
-        repeatCount.store(p.repeatCount, ordering: .relaxed)
-        if let id = p.boxID { boxID.store(id) }
-        if let id = p.queuedBoxID { queuedBoxID.store(id) }
-        if let id = p.chainEntryID { chainEntryID.store(id) }
-        endWrite()
+        self.init(flags: flags, absoluteBeat: p.absoluteBeat.bitPattern, barStartBeat: p.barStartBeat.bitPattern,
+                  barLengthBeats: p.barLengthBeats.bitPattern, bpm: p.bpm.bitPattern,
+                  hostTimeSeconds: p.hostTimeSeconds.bitPattern, repeatIndex: p.repeatIndex, repeatCount: p.repeatCount,
+                  boxID: Self.words(p.boxID), queuedBoxID: Self.words(p.queuedBoxID),
+                  chainEntryID: Self.words(p.chainEntryID))
     }
 
-    /// The latest position. If the writer was suspended in the middle of a write, this gives up after a bounded number
-    /// of tries and returns the newest position that was read before (`stopped` if there was none).
-    public func read() -> PlaybackPosition {
-        for _ in 0..<Self.readAttempts {
-            let before = sequence.load(ordering: .acquiring)
-            guard before.isMultiple(of: 2) else { continue }
-            let position = copyFields()
-            atomicMemoryFence(ordering: .acquiring)
-            guard sequence.load(ordering: .relaxed) == before else { continue }
-            lastRead.withLock { if before > $0.sequence { $0 = (before, position) } }
-            return position
-        }
-        return lastRead.withLock { $0.position }
-    }
-
-    /// Internal so that tests can leave a write unfinished.
-    func beginWrite() {
-        sequence.store(sequence.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
-        atomicMemoryFence(ordering: .releasing)
-    }
-
-    func endWrite() {
-        sequence.store(sequence.load(ordering: .relaxed) &+ 1, ordering: .releasing)
-    }
-
-    /// May mix fields of different writes; only `read()` can tell.
-    private func copyFields() -> PlaybackPosition {
-        let flags = Flags(rawValue: flags.load(ordering: .relaxed))
-        return PlaybackPosition(
-            isPlaying: flags.contains(.isPlaying),
-            absoluteBeat: Double(bitPattern: absoluteBeat.load(ordering: .relaxed)),
-            barStartBeat: Double(bitPattern: barStartBeat.load(ordering: .relaxed)),
-            barLengthBeats: Double(bitPattern: barLengthBeats.load(ordering: .relaxed)),
-            bpm: Double(bitPattern: bpm.load(ordering: .relaxed)),
-            boxID: flags.contains(.hasBox) ? boxID.load() : nil,
-            queuedBoxID: flags.contains(.hasQueuedBox) ? queuedBoxID.load() : nil,
-            isCountIn: flags.contains(.isCountIn),
-            hostTimeSeconds: Double(bitPattern: hostTimeSeconds.load(ordering: .relaxed)),
+    var position: PlaybackPosition {
+        PlaybackPosition(
+            isPlaying: flags.contains(.isPlaying), absoluteBeat: Double(bitPattern: absoluteBeat),
+            barStartBeat: Double(bitPattern: barStartBeat), barLengthBeats: Double(bitPattern: barLengthBeats),
+            bpm: Double(bitPattern: bpm), boxID: flags.contains(.hasBox) ? Self.id(boxID) : nil,
+            queuedBoxID: flags.contains(.hasQueuedBox) ? Self.id(queuedBoxID) : nil,
+            isCountIn: flags.contains(.isCountIn), hostTimeSeconds: Double(bitPattern: hostTimeSeconds),
             mode: flags.contains(.isChain) ? .chain : .jam,
-            chainEntryID: flags.contains(.hasChainEntry) ? chainEntryID.load() : nil,
-            repeatIndex: repeatIndex.load(ordering: .relaxed),
-            repeatCount: repeatCount.load(ordering: .relaxed))
+            chainEntryID: flags.contains(.hasChainEntry) ? Self.id(chainEntryID) : nil,
+            repeatIndex: repeatIndex, repeatCount: repeatCount)
+    }
+
+    private static func words(_ id: UUID?) -> SIMD2<UInt64> {
+        guard let id else { return .zero }
+        return unsafeBitCast(id.uuid, to: SIMD2<UInt64>.self)
+    }
+
+    private static func id(_ words: SIMD2<UInt64>) -> UUID {
+        UUID(uuid: unsafeBitCast(words, to: uuid_t.self))
     }
 }
 
 /// The fields that need only a bit, and which of the ids are present.
-private struct Flags: OptionSet {
+struct PositionFlags: OptionSet {
     let rawValue: UInt64
 
-    static let isPlaying = Flags(rawValue: 1 << 0)
-    static let isCountIn = Flags(rawValue: 1 << 1)
-    static let isChain = Flags(rawValue: 1 << 2)
-    static let hasBox = Flags(rawValue: 1 << 3)
-    static let hasQueuedBox = Flags(rawValue: 1 << 4)
-    static let hasChainEntry = Flags(rawValue: 1 << 5)
+    static let isPlaying = PositionFlags(rawValue: 1 << 0)
+    static let isCountIn = PositionFlags(rawValue: 1 << 1)
+    static let isChain = PositionFlags(rawValue: 1 << 2)
+    static let hasBox = PositionFlags(rawValue: 1 << 3)
+    static let hasQueuedBox = PositionFlags(rawValue: 1 << 4)
+    static let hasChainEntry = PositionFlags(rawValue: 1 << 5)
 }
 
-/// A `UUID` as two relaxed atomic words. Only the mailbox's sequence number makes them belong together.
-private struct AtomicID: ~Copyable {
+/// Two relaxed atomic words. Only the mailbox's write numbers make them belong together.
+private struct AtomicPair: ~Copyable {
     private let first = Atomic<UInt64>(0)
     private let second = Atomic<UInt64>(0)
 
-    func store(_ id: UUID) {
-        let words = unsafeBitCast(id.uuid, to: SIMD2<UInt64>.self)
+    func store(_ words: SIMD2<UInt64>) {
         first.store(words[0], ordering: .relaxed)
         second.store(words[1], ordering: .relaxed)
     }
 
-    func load() -> UUID {
-        let words = SIMD2(first.load(ordering: .relaxed), second.load(ordering: .relaxed))
-        return UUID(uuid: unsafeBitCast(words, to: uuid_t.self))
+    func load() -> SIMD2<UInt64> {
+        SIMD2(first.load(ordering: .relaxed), second.load(ordering: .relaxed))
     }
 }

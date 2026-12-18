@@ -114,3 +114,46 @@ private final class Counter: Sendable {
     #expect(outOfOrder == 0)
     #expect(released.value == count)
 }
+
+private struct Twice<Value: Sendable>: Sendable {
+    var first: Value
+    var second: Value
+
+    init(_ make: () -> Value) {
+        first = make()
+        second = make()
+    }
+}
+
+/// The audio thread hands old songs and kits over like this, and must not be the one to free them.
+@Test func theProducerNeverReleasesWhatItHandsOver() {
+    // Like a song, each value holds many objects. A copy left in `push` or its caller takes a while to release, which
+    // gives the consumer time to release its own first.
+    typealias Value = Twice<Twice<Twice<Twice<Twice<Token>>>>>
+    let count = 40_000
+    let released = Counter()
+    let releasedElsewhere = Counter()
+    let consumer = pthread_self().hashValue
+    // Room for all, because an element that is turned away stays with the producer.
+    let queue = SPSCQueue<Value>(capacity: count)
+    let producer = BackgroundThread {
+        func token() -> Token {
+            Token {
+                released.add()
+                if pthread_self().hashValue != consumer { releasedElsewhere.add() }
+            }
+        }
+        for _ in 0..<count {
+            let value = Value { Twice { Twice { Twice { Twice { token() } } } } }
+            _ = queue.push(consume value)
+        }
+    }
+    var received = 0
+    while received < count {
+        // Without a pause, to take each value while `push` may still be returning.
+        if queue.pop() != nil { received += 1 }
+    }
+    producer.join()
+    #expect(released.value == count * 32)
+    #expect(releasedElsewhere.value == 0)
+}

@@ -98,6 +98,8 @@ Anti-goals (would be a failure even if it "works")
   - *Chain*: play the chain in order, then loop the chain. Tapping a box while in Chain mode switches to Jam with that
     box queued.
 - **Tempo**: effective BPM of a bar = `(box.bpmOverride ?? song.bpm) + trainerIncrease`. Tempo changes only at bar lines.
+  `BarPlan.bpm` is the exact played tempo: everything that needs the tempo uses it and never recomputes it from
+  `song.bpm + trainerIncrease`, which skips the limits and can round to just beside the trainer's target.
 - **Tempo trainer**: adds `stepBPM` (1–10) every `everyLoops` (1–32) loops until `song.bpm + increase` reaches
   `targetBPM`. A *loop* is one bar in Jam mode, one full chain pass in Chain mode. Stopping playback resets the increase.
 - **Count-in**: 0–2 bars of click in the first box's meter before bar 1; click on every beat, beat 1 louder (v 1.0 vs 0.6).

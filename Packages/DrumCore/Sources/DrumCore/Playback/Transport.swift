@@ -12,6 +12,9 @@ public enum PlayMode: String, Codable, Sendable {
 /// The audio renderer owns one and calls `nextBar()` at every bar line. After `init`, nothing here allocates, locks or
 /// traps. `update(song:)` does release the previous song, so the caller has to keep that alive elsewhere if freeing it
 /// on the audio thread matters.
+///
+/// `BarPlan.bpm` is the exact tempo a bar is played at. Do not work it out again from the song's tempo and
+/// `trainerIncrease`: that leaves out the limits, and rounding can put the sum just beside the trainer's target.
 public struct Transport: Sendable {
     public private(set) var mode: PlayMode
     /// The box of the latest bar. Until the first bar after the count-in, the box playback started with. After
@@ -19,7 +22,7 @@ public struct Transport: Sendable {
     public private(set) var currentBoxID: UUID
     /// The box that takes over at the next bar line. Always nil in chain mode.
     public private(set) var queuedBoxID: UUID?
-    /// BPM added by the tempo trainer since playback started.
+    /// BPM added by the tempo trainer since playback started. For the tempo itself, use `BarPlan.bpm`.
     public private(set) var trainerIncrease: Double = 0
 
     private var song: Song

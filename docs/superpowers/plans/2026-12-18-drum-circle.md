@@ -510,7 +510,8 @@ No code. Done when every verification command prints what's listed.
   Rules from spec §6. Effective BPM = `(box.bpmOverride ?? song.bpm) + trainerIncrease`, where a
   result that is not finite becomes 100 and the rest is clamped to 30–300. The increase grows by `stepBPM` after every
   `everyLoops` completed loops until `song.bpm + increase` is `targetBPM`; the last step is shortened so that it lands
-  exactly there and never passes it.
+  exactly there and never passes it. `BarPlan.bpm` is the exact played tempo. Never recompute it from
+  `song.bpm + trainerIncrease`: that skips the limits, and the sum can round to just beside the target.
 
 - [x] **Step 1: Write the failing tests** (helper `makeSong(boxes: [(name, meter)], chain: [(name, repeats)])`, which
   sets `countInBars = 0` unless a test says otherwise; boxes have one kick ring)
@@ -751,7 +752,7 @@ No code. Done when every verification command prints what's listed.
   ```swift
   public final class SPSCQueue<Element: Sendable>: @unchecked Sendable {
       public init(capacity: Int)            // rounded up to a power of two; storage allocated here only
-      public func push(_ element: Element) -> Bool   // false when full; producer thread only
+      public func push(_ element: consuming Element) -> Bool   // false when full; producer thread only
       public func pop() -> Element?                  // consumer thread only
   }
   public struct PlaybackPosition: Sendable, Equatable {
@@ -764,13 +765,15 @@ No code. Done when every verification command prints what's listed.
   }
   public final class PositionMailbox: @unchecked Sendable {
       public init(); public func write(_ p: PlaybackPosition)   // render thread; wait-free
-      public func read() -> PlaybackPosition                     // any thread; retries on torn read
+      public func read() -> PlaybackPosition                     // any thread; the newest completed write
   }
   ```
   `SPSCQueue`: `Synchronization.Atomic<Int>` head/tail (acquire/release), slots `UnsafeMutablePointer<Element?>`.
   `pop()` moves the element out and leaves `nil`, so nothing is released later on the wrong thread.
-  `PositionMailbox`: seqlock — `Atomic<UInt64>` sequence (odd while writing) around the fields stored as
-  relaxed atomic 64-bit words (a plain struct would be a data race). Neither side allocates.
+  `PositionMailbox`: two copies of the fields, each with the number of the write that last began to fill it, and an
+  atomic count of completed writes whose lowest bit says which copy is the newest whole one. The fields are relaxed
+  atomic 64-bit words (a plain struct would be a data race). A reader tries again only if the writer lapped it, so a
+  writer suspended mid-write never blocks it or makes it return an old position. Neither side allocates or locks.
   Also modify `Transport` / `BarPlan` (DrumCore) to expose the chain entry and repeat progress, with tests.
 
 - [x] **Step 1: Write the failing tests:** `fifoOrder`, `pushFailsWhenFull` (capacity 4 → 4 pushes OK, 5th false),
@@ -778,7 +781,14 @@ No code. Done when every verification command prints what's listed.
   all; assert strictly increasing and complete), `mailboxNeverTears` (writer thread writes positions where every field
   equals the same counter `n` for 200k iterations; reader asserts `absoluteBeat == barStartBeat == bpm` on every read).
 - [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS (also run with
-  `swift test -Xswiftc -sanitize=thread --filter "SPSC|Mailbox"` → no races reported).
+  the thread sanitizer → no races reported). `swift test --sanitize=thread` does not work on this Mac: macOS refuses to
+  load the sanitizer into Apple's signed test helper. Instead, make a throwaway package outside the repo with copies of
+  `Sources/DrumCore` and `Sources/DrumAudio` as targets, plus an executable target `Host` with `SPSCQueueTests.swift`,
+  `PositionMailboxTests.swift`, `Helpers/BackgroundThread.swift` and
+  `@main struct Host { static func main() async { await Testing.__swiftPMEntryPoint() as Never } }`. `Host` needs `-F`
+  and an rpath to `Developer/Library/Frameworks`, and `-I`, `-L` and an rpath to `Developer/usr/lib`, both in Xcode's
+  `MacOSX.platform`. Then `swift build --sanitize=thread -Xswiftc -enable-testing` and
+  `.build/debug/Host --testing-library swift-testing`.
 - [x] **Step 5: Commit** `"SPSC queue and seqlock position mailbox"`.
 
 ### Task 12: The renderer (sample-accurate playback core)
@@ -914,8 +924,9 @@ No code. Done when every verification command prints what's listed.
 - Bridge rules: commands, songs, kits travel in `SPSCQueue`s (capacities 64/8/4); the render thread pops them at the
   start of each block and applies them; the renderer's retire sinks push what it no longer needs into `retired` queues so
   deallocation happens on the main thread (`drainRetired()` from a 0.1 s main-thread timer in `EngineController`). The
-  sinks get the last reference; they must pass it on with `consume`, and `SPSCQueue.push` must take its element as
-  `consuming`, or the render thread can still end up freeing it. Within a block, apply new songs before commands. The
+  sinks get the last reference; they must pass it on with `consume` (`SPSCQueue.push` takes its element as
+  `consuming`), or the render thread can still end up freeing it. A push to a full queue frees the element on the spot,
+  and the last owner of a queue frees what is left in it, so the render thread must never be that owner. Within a block, apply new songs before commands. The
   render thread takes a new song or kit only when the retired queue has room for the old one (and `canReplaceKit`).
   When a queue is full, the main thread keeps the latest song or kit as *pending* and sends it at the next drain or
   publish, so dragging never loses the last edit. Position written to the

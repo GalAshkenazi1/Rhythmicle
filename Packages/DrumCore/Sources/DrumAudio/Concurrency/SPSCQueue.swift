@@ -5,8 +5,8 @@ import Synchronization
 /// One thread may call `push` and one thread may call `pop`; a second producer or a second consumer is a data race. The
 /// two may run at the same time. Neither ever waits, locks or allocates.
 ///
-/// A popped element belongs to the consumer alone: the queue keeps no reference, so an object is never freed on the
-/// producer's thread because its slot is used again.
+/// An element is handed over for good: once it is pushed neither the queue nor the producer keeps a reference, provided
+/// that the producer passes its last one with `consume`. Whatever the element holds is then freed by the consumer.
 public final class SPSCQueue<Element: Sendable>: @unchecked Sendable {
     private let capacity: Int
     private let slots: UnsafeMutablePointer<Element?>
@@ -29,18 +29,20 @@ public final class SPSCQueue<Element: Sendable>: @unchecked Sendable {
         slots.initialize(repeating: nil, count: rounded)
     }
 
-    /// Releases whatever is still queued.
+    /// Frees whatever is still queued, on the thread that drops the last reference to the queue. That must never be the
+    /// audio thread.
     deinit {
         slots.deinitialize(count: capacity)
         slots.deallocate()
     }
 
-    /// Producer thread only. Returns false, and does not take the element, if the queue is full.
-    public func push(_ element: Element) -> Bool {
+    /// Producer thread only. Returns false if the queue is full. The element is then dropped here, so a producer that
+    /// passed its last reference frees it: the audio thread has to make sure of room first.
+    public func push(_ element: consuming Element) -> Bool {
         let tail = tail.load(ordering: .relaxed)
         // Acquiring: the consumer is done with the slot before this thread writes to it.
         guard tail &- head.load(ordering: .acquiring) < capacity else { return false }
-        slots[tail & (capacity - 1)] = element
+        slots[tail & (capacity - 1)] = consume element
         // Releasing: the element is in its slot before the consumer sees it counted.
         self.tail.store(tail &+ 1, ordering: .releasing)
         return true
