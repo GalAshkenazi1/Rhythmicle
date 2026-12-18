@@ -444,10 +444,10 @@ No code. Done when every verification command prints what's listed.
   - `enum Scheduler { static func events(for plan: BarPlan, in window: Range<Double>, song: Song,
     into out: inout ContiguousArray<ScheduledEvent>) }` — **appends**; caller clears. Count-in plans emit `.click` on
     every beat of `plan.meter` (spacing `4/unit` beats), velocity 1.0 on beat 1 and 0.6 otherwise. Real bars use
-    `box.ringHits()` → `Humanizer.apply` (with `box.feel`, `plan.barIndex`, `plan.bpm`) → absolute beat clamped into
-    `[startBeat, endBeat)`. Box missing from the song → no events.
+    `box.forEachAudibleHit` (it does not allocate) → `Humanizer.apply` (with `box.feel`, `plan.barIndex`, `plan.bpm`)
+    → absolute beat clamped into `[startBeat, endBeat)`. Box missing from the song → no events.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   ```swift
   @Test func kickOnOneAndThreeInSecondBar() {
       var song = Song.blank(name: "T"); song.boxes[0].rings[0].toggle(step: 0); song.boxes[0].rings[0].toggle(step: 8)
@@ -478,8 +478,8 @@ No code. Done when every verification command prints what's listed.
       #expect(out.isEmpty)
   }
   ```
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `"Bar plans and scheduler"`.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `"Bar plans and scheduler"`.
 
 ### Task 6: Transport state machine (jam, chain, queue, count-in, tempo trainer)
 
