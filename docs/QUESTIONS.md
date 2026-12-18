@@ -5,21 +5,37 @@ If a question isn't blocking, work carries on with the default until you answer.
 
 Last updated: 18 December 2026
 
+## Waiting for you
+
 | # | Question | Blocking progress? | Needed by |
 |---|---|---|---|
-| 1 | Fix the signing certificate | **Yes, for running on the iPad.** Not for building | Task 13 |
-| 2 | Are automatic iPadOS updates off? | **Not now, but iPadOS 27 would block all iPad testing** | Now |
-| 3 | What can you plug into the iPad to listen? | **Yes, for two iPad checks.** Not for building | Task 13 |
-| 4 | Is your Apple developer account free or paid? | No | Task 13 |
-| 5 | Should the tempo trainer finish exactly on the target? | No | Task 12 |
-| 6 | What happens when the headphones are unplugged? | No | Task 13 |
-| 7 | What happens when you delete the box that's playing? | No | Task 12 |
-| 8 | Is "Drum Circle" the final name? | No | Task 13 |
-| 9 | Do you have drum samples to use? | No | Task 14 |
-| 10 | How do the presets sound to you? | No | After Task 13 |
-| 11 | Should count-in clicks go out over MIDI? | No | Task 24 |
+| 14 | Unlock the iPad and trust the app | **Yes, for running on the iPad.** Not for building | Task 13 |
 | 12 | GarageBand or Logic? | No | Task 21a |
-| 13 | Do you want Ableton Link or a real iPhone test? | No | Session 5 |
+| 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
+
+### 14. Unlock the iPad and trust the app
+**Blocking progress?** Yes, for running on the iPad (Task 13). Building carries on.
+
+The app is built and signed for your iPad, but the iPad locked itself and disconnected before it could be installed.
+
+1. Plug in the iPad, unlock it, and tell Claude Code. It then installs the app.
+2. If the iPad refuses to open it: Settings → General → VPN & Device Management → your Apple ID → Trust.
+3. To avoid this next time: Settings → Display & Brightness → Auto-Lock → Never, while we're testing.
+
+**Your answer:**
+
+### 15. Is "Rythmicle" spelled the way you want?
+**Blocking progress?** No.
+
+It's used exactly as you wrote it. The usual spelling of the word is "rhythm", which would give "Rhythmicle".
+
+**Default:** Rythmicle.
+
+**Your answer:**
+
+Question 12 is further down, with the answers you've already given.
+
+## Answered, except 12
 
 ## 1. Fix the signing certificate
 **Blocking progress?** Yes, for running on the iPad (Task 13). Building and the simulator carry on without it.
