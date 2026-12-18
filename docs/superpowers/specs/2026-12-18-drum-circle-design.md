@@ -101,7 +101,8 @@ Anti-goals (would be a failure even if it "works")
   `targetBPM`. A *loop* is one bar in Jam mode, one full chain pass in Chain mode. Stopping playback resets the increase.
 - **Count-in**: 0–2 bars of click in the first box's meter before bar 1; click on every beat, beat 1 louder (v 1.0 vs 0.6).
 - Deleting the box that is playing or queued: playback moves to the first remaining box at the next bar line; chain
-  entries pointing at a deleted box are removed.
+  entries pointing at a deleted box are removed. In Chain mode the chain carries on with its next entry instead; the
+  first remaining box applies in Jam mode, or when the chain has nothing left to play.
 
 ## 7. Sound
 

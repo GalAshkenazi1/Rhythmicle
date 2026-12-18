@@ -26,8 +26,8 @@ public enum Scheduler {
     /// `out` already holds is left alone.
     ///
     /// However a bar is cut into consecutive windows, each hit comes out exactly once. A plan that cannot be played
-    /// (an unsupported meter, or a start or tempo that is not finite) gives no events, and neither does a box that is
-    /// not in the song.
+    /// (an unsupported meter, or a start or tempo that is not finite) gives no events, and neither does a real bar whose
+    /// box is not in the song or has an unsupported meter itself.
     ///
     /// Runs on the audio render path: it must not trap, and allocates only if `out` has to grow, so reserve capacity.
     public static func events(for plan: BarPlan, in window: Range<Double>, song: Song,
@@ -41,7 +41,7 @@ public enum Scheduler {
             appendClicks(for: plan, in: window, into: &out)
             return
         }
-        guard let box = song.boxes.first(where: { $0.id == plan.boxID }) else { return }
+        guard let box = song.boxes.first(where: { $0.id == plan.boxID }), box.meter.isValid else { return }
         let first = out.count
         box.forEachAudibleHit { hit in
             // The box's meter may have been edited since the bar was planned.

@@ -437,6 +437,22 @@ func unsupportedMetersArePlannedAsFourFour(meter: Meter) {
     #expect(plans.allSatisfy { $0.meter == Meter(4, 4) })
 }
 
+/// Such a box still gets a bar, so that playback carries on, but its hits have no places in it.
+@Test(arguments: [Meter(0, 4), Meter(-4, 4), Meter(4, 0), Meter(4, 3)])
+func aBoxWithAnUnsupportedMeterIsSilent(meter: Meter) {
+    var song = makeSong(boxes: [("A", meter), ("B", Meter(4, 4))], chain: [("A", 1), ("B", 1)], countInBars: 1)
+    for index in song.boxes.indices {
+        song.boxes[index].rings = [Ring(voice: .kick, stepCount: 4, hits: (0..<4).map { Hit(step: $0) })]
+    }
+    var transport = Transport(song: song, mode: .chain)
+    let beats = transport.bars(3).map { plan in
+        var out = ContiguousArray<ScheduledEvent>()
+        Scheduler.events(for: plan, in: plan.startBeat..<plan.endBeat, song: song, into: &out)
+        return out.map(\.beat)
+    }
+    #expect(beats == [[0, 1, 2, 3], [], [8, 9, 10, 11]])
+}
+
 // MARK: Tempo trainer
 
 @Test func trainerNeverPassesTheTarget() {

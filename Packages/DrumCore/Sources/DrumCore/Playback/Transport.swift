@@ -14,7 +14,8 @@ public enum PlayMode: String, Codable, Sendable {
 /// on the audio thread matters.
 public struct Transport: Sendable {
     public private(set) var mode: PlayMode
-    /// The box of the latest bar. Until the first bar after the count-in, the box playback started with.
+    /// The box of the latest bar. Until the first bar after the count-in, the box playback started with. After
+    /// `update(song:)` that box may no longer be in the song; this keeps naming it until the next bar.
     public private(set) var currentBoxID: UUID
     /// The box that takes over at the next bar line. Always nil in chain mode.
     public private(set) var queuedBoxID: UUID?
