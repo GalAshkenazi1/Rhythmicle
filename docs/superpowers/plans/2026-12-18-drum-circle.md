@@ -1,4 +1,4 @@
-# Drum Circle Implementation Plan
+# Rythmicle Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -56,13 +56,14 @@ Commands used throughout (created in Task 1):
 2. **Extreme tempo/meter/step combinations** (300 BPM, 32 steps, 15/16; 30 BPM in 2/2) — every hit is emitted
    exactly once whatever the audio buffer size. (Test: Task 12 `extremeTempoEmitsEveryHitOnce`.)
 3. **Audio interruptions and route changes** (phone call, headphones unplugged, Bluetooth latency) — playback
-   restarts cleanly at the start of the current box, and tap timing uses the new latency. (Tests: Task 13
-   `restartKeepsCurrentBox`, Task 20 `latencyChangeShiftsHeardBeat`.)
+   stops when the output in use disappears; after any other change it restarts cleanly at the start of the current box;
+   tap timing uses the new latency. (Tests: Task 13 `restartKeepsCurrentBox`, `lostOutputStopsPlayback`, Task 20 `latencyChangeShiftsHeardBeat`.)
 4. **Corrupt, old or future-version song files** — the library still lists every other song. (Test: Task 9
    `corruptFileDoesNotHideOthers`.)
 5. **Imported samples in odd formats** (stereo 96 kHz 24-bit, 30 s long, silent, non-audio) — converted, trimmed or
    skipped with a readable warning. (Tests: Task 14 `importConvertsAndTrims`, `importWarnsOnSilentFile`.)
-6. **Output device changes on the Mac** (headphones, AirPods, another sample rate) while playing — playback continues and
+6. **Output device changes on the Mac** (headphones, AirPods, another sample rate) while playing — playback continues (or
+   stops, when the device in use disappears) and
    tap and key timing use the new latency. (Tests: Task 21a `outputChangeRebuildsAndKeepsPlaying`, `deviceLatencyAddsUp`.)
 7. **Several Mac windows** — only one plays, MIDI follows it, and closing a window never loses edits. (Tests: Task 21b.)
 8. **Keys while typing or held down** — renaming a song never starts playback; a held pad key records one hit.
@@ -692,9 +693,15 @@ No code. Done when every verification command prints what's listed.
   - `struct SampleBuffer: Sendable, Equatable { let frames: [Float]; let sampleRate: Double }` (mono)
   - `struct Kit: Sendable, Identifiable { let id: String; let name: String; let samples: [VoiceRole: SampleBuffer];
     func sample(for role: VoiceRole, fallback: Kit?) -> SampleBuffer? }`
+  - `struct ResolvedKit: Sendable { let sampleRate: Double; init(_ kit: Kit, fallback: Kit?, sampleRate: Double);
+    func sample(for role: VoiceRole) -> SampleBuffer? }`: a flat array, one slot per `VoiceRole` (index from a `switch`,
+    not a dictionary), built off the audio thread. This is where missing roles get their Synth fallback, so the renderer
+    never looks anything up by string or hash. A sample whose rate differs from `sampleRate` is a programmer error: skip it
+    and use the fallback.
   - `enum SynthKit { static func make(sampleRate: Double) -> Kit }` — id `"synth"`, name `"Synth"`, every `VoiceRole`.
   - Test helper `ImpulseKit.make(sampleRate:)`: every role = `[1.0]` (one-sample impulse); `ImpulseKit.long(role:value:seconds:)`.
-- DSP (deterministic; noise from `SeededRandom(seed: role-specific)`): kick = sine sweeping 150→50 Hz, exp decay
+- DSP (deterministic; noise from `SeededRandom(seed:)` with a fixed constant per role,
+  never `hashValue`, which changes at every launch): kick = sine sweeping 150→50 Hz, exp decay
   τ 0.12 s, 0.45 s long; snare = 185 Hz sine (τ 0.05) + white noise band-passed ~2 kHz (τ 0.08), 0.25 s; rim = 1.7 kHz
   click + short noise 0.05 s; clap = three 10 ms noise bursts 10 ms apart then τ 0.06 tail; closedHat = six square
   waves (205.3, 304.4, 369.6, 522.7, 540, 800 Hz) high-passed at 7 kHz, τ 0.03, 0.1 s; openHat same, τ 0.25, 0.6 s;
@@ -718,10 +725,17 @@ No code. Done when every verification command prints what's listed.
       let partial = Kit(id: "p", name: "P", samples: [.kick: SampleBuffer(frames: [0.5], sampleRate: 48_000)])
       #expect(partial.sample(for: .snare, fallback: SynthKit.make(sampleRate: 48_000)) != nil)
   }
+  @Test func resolvedKitFillsEverySlot() {
+      let synth = SynthKit.make(sampleRate: 48_000), own = SampleBuffer(frames: [0.5], sampleRate: 48_000)
+      let r = ResolvedKit(Kit(id: "p", name: "P", samples: [.kick: own]), fallback: synth, sampleRate: 48_000)
+      #expect(r.sample(for: .kick) == own)
+      for role in VoiceRole.allCases where role != .kick { #expect(r.sample(for: role) == synth.samples[role], "\(role)") }
+  }
   ```
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Listen once:** add a throwaway test-only helper writing each sample to `/tmp/synthkit/<role>.wav`;
-  play them in Finder (Quick Look). Adjust recipes if any sounds broken. Remove the helper.
+- [ ] **Step 5: Listen once (owner):** write each sample to a WAV with a throwaway helper outside the repository and hand
+  them to the owner. Check level, length and spectrum by measurement first; adjust recipes the owner calls broken. This
+  step does not block the next tasks.
 - [ ] **Step 6: Commit** `"Synth kit"`.
 
 ### Task 11: Lock-free queue and position mailbox
@@ -742,6 +756,8 @@ No code. Done when every verification command prints what's listed.
       public var isPlaying: Bool; public var absoluteBeat: Double; public var barStartBeat: Double
       public var barLengthBeats: Double; public var bpm: Double; public var boxID: UUID?; public var queuedBoxID: UUID?
       public var isCountIn: Bool; public var hostTimeSeconds: Double   // host time of the block start
+      public var mode: PlayMode                       // queueing in Chain mode switches to Jam inside Transport
+      public var chainEntryID: UUID?; public var repeatIndex: Int; public var repeatCount: Int   // "bar 3 of 4" (Task 18)
       public static let stopped: PlaybackPosition
   }
   public final class PositionMailbox: @unchecked Sendable {
@@ -750,7 +766,10 @@ No code. Done when every verification command prints what's listed.
   }
   ```
   `SPSCQueue`: `Synchronization.Atomic<Int>` head/tail (acquire/release), slots `UnsafeMutablePointer<Element?>`.
-  `PositionMailbox`: seqlock — `Atomic<UInt64>` sequence (odd while writing) around a plain stored struct.
+  `pop()` moves the element out and leaves `nil`, so nothing is released later on the wrong thread.
+  `PositionMailbox`: seqlock — `Atomic<UInt64>` sequence (odd while writing) around the fields stored as
+  relaxed atomic 64-bit words (a plain struct would be a data race). Neither side allocates.
+  Also modify `Transport` / `BarPlan` (DrumCore) to expose the chain entry and repeat progress, with tests.
 
 - [ ] **Step 1: Write the failing tests:** `fifoOrder`, `pushFailsWhenFull` (capacity 4 → 4 pushes OK, 5th false),
   `threadedTransferKeepsOrder` (producer `Thread` pushes 0..<1_000_000 retrying when full, consumer pops until it has
@@ -770,11 +789,16 @@ No code. Done when every verification command prints what's listed.
 - Consumes: `Transport`, `Scheduler`, `BarPlan`, `ScheduledEvent` (Tasks 5–6), `Kit` (Task 10), `PlaybackPosition` (Task 11).
 - Produces:
   ```swift
-  public enum TransportCommand: Sendable { case start, startAt(boxID: UUID), stop, queue(UUID), setMode(PlayMode) }
+  public enum TransportCommand: Sendable { case start, startAt(boxID: UUID, countIn: Bool), stop, queue(UUID), setMode(PlayMode) }
   public final class Renderer {
-      public init(sampleRate: Double, song: Song, kit: Kit, maxVoices: Int = 64, maxFramesPerBlock: Int = 4096)
-      public func replaceSong(_ song: Song)        // returns nothing; old song retained until next replace (see Task 13)
-      public func replaceKit(_ kit: Kit)
+      public init(sampleRate: Double, song: Song, kit: ResolvedKit, maxVoices: Int = 64, maxFramesPerBlock: Int = 4096)
+      public func replaceSong(_ song: Song)
+      public func replaceKit(_ kit: ResolvedKit)
+      public var canReplaceKit: Bool { get }       // false while voices still play from the previous kit
+      // Called on the render thread with a song or kit the renderer (and its Transport) no longer needs, so the bridge can
+      // release it elsewhere (Task 13). Without a sink the value is simply dropped.
+      public var retireSong: ((Song) -> Void)?
+      public var retireKit: ((ResolvedKit) -> Void)?
       public func handle(_ command: TransportCommand)
       public func render(frameCount: Int, into out: UnsafeMutablePointer<Float>, hostTimeSeconds: Double = 0)
       public private(set) var position: PlaybackPosition
@@ -788,16 +812,22 @@ No code. Done when every verification command prints what's listed.
   - Event frame = `barStartFrame + Int64(((event.beat − plan.startBeat) × framesPerBeat).rounded())`. Each bar's frame
     positions are computed from its own start, so rounding never accumulates.
   - Per block: loop over segments ending at `min(blockEnd, barEndFrame)`; schedule events of the current plan whose
-    frame falls in the segment (use `Scheduler.events` with the beat window that maps to the segment, then the frame
-    test above decides — events whose rounded frame lands at `barEndFrame` belong to the next bar's start);
+    frame falls in the segment (use `Scheduler.events` with the beat window that maps to the segment, widened by one
+    frame on each side; then the event frame, clamped to `barEndFrame − 1`, decides. Without the widening, hits on segment
+    edges are lost; without the clamp, a hit rounding to `barEndFrame` is never played);
     at `barEndFrame` call `transport.nextBar()`.
   - Start voice at its frame offset; mix all active voices (`sample × gain`) into `out` (overwrite, not add).
-  - `.start` → new `Transport(song:mode:startBoxID: currentBoxID)` (count-in from `song.countInBars`), `barStartFrame =
-    framesRendered`; `.startAt(boxID:)` does the same starting from that box. `.stop` → no new events; sounding voices ring out.
+  - `.start` → new `Transport(song:mode:startBoxID:)` (count-in from `song.countInBars`), `barStartFrame =
+    framesRendered`. `startBoxID` is the current box in Jam mode and `nil` in Chain mode, so the chain starts at its top.
+    `.startAt(boxID:countIn:)` starts from that box in either mode, with or without the count-in. The first `Transport` is
+    made in `init`, off the audio thread. `.stop` → no new events; sounding voices ring out.
   - Choke: starting `.closedHat` or `.pedalHat` fades any `.openHat` voice to 0 over 5 ms (240 frames at 48 kHz).
   - Voice stealing: when the pool is full, replace the oldest voice.
   - `replaceSong` → `transport.update(song:)`; already-scheduled bar plan keeps its timing, hits are re-read from the
-    new song for the rest of the current bar (only events with frame ≥ now are scheduled).
+    new song for the rest of the current bar (only events with frame ≥ now are scheduled). If the playing box is gone from
+    the new song, the rest of its bar comes from the old song, which is retired at the bar line.
+  - `replaceKit` → new hits use the new kit; voices already sounding finish from the old one, which is retired when its
+    last voice ends.
 - [ ] **Step 1: Write the failing tests** (all at 48 kHz with `ImpulseKit`, songs with `countInBars = 0` unless stated; helper `renderFrames(_ r: Renderer,
   total: Int, block: Int) -> [Float]`; helper `onsets(_ x: [Float]) -> [Int]` = indices where `x[i] != 0`)
   ```swift
@@ -821,15 +851,25 @@ No code. Done when every verification command prints what's listed.
                                          // eventSink calls for blocks 17, 256, 4096 → each == 128; same frames
   }
   @Test func stopLetsVoicesRingButSchedulesNothing()
+  @Test func swungAndHumanizedHitsAreNeverLost() // swing 0.6, humanize 1/1; (97 BPM, 256), (120, 333), (174, 256),
+                                         // (300, 17), (300 with swing 0.75, 64): every hit of 100 bars exactly once
+  @Test func chainStartsAtItsTop()       // chain [B, A], current box A, .start in Chain mode → B A B A
+  @Test func startAtSkipsCountInWhenAsked()
+  @Test func deletedPlayingBoxFinishesItsBar()   // delete it mid-bar → its remaining hits sound, next bar is the first box
+  @Test func kitChangeKeepsSoundingVoices()      // long sample from the old kit rings on; the next hit uses the new kit
+  @Test func replacedSongsAndKitsAreRetiredOnce()
   ```
   Fill every body with exact `#expect`s on frame indices as listed.
 - [ ] **Step 2: Run** `./scripts/test-core.sh --filter RendererTests` → FAIL.
 - [ ] **Step 3: Implement `VoicePool`** (fixed array of `maxVoices` slots: role, sample reference index, read
   position, gain, fade) and **`Renderer`**. Pre-size the event buffer (`reserveCapacity(1024)`) and pool in `init`.
 - [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Allocation check:** add `renderDoesNotAllocate`: render 1 s to warm up, read
-  `malloc_zone_statistics(nil, &stats).blocks_in_use`, render 10 s in 256-frame blocks with a busy song (8 rings,
-  32 steps, humanize on), read again → equal. Run → PASS.
+- [ ] **Step 5: Allocation check:** add `renderDoesNotAllocate`, run in a release build by
+  `./scripts/test-core.sh` as a second, filtered step. Count `malloc` calls made on the render thread with a hook (no
+  thread-local storage inside it); `blocks_in_use` would miss an allocation freed again. Busy song (8 rings, 32 steps,
+  humanize on), 10 s in 256-frame blocks, including the first block and `.start`, `.queue`, `.setMode`, `replaceSong`
+  and `replaceKit` with sinks set → 0. Also decide here how the package is optimised in Debug app builds, so that playing
+  from Xcode does not allocate either.
 - [ ] **Step 6: Commit** `"Sample-accurate renderer"`.
 
 ### Task 13: Render bridge and the iOS audio engine
@@ -844,10 +884,10 @@ No code. Done when every verification command prints what's listed.
   ```swift
   // DrumAudio — testable on macOS
   public final class RenderBridge: @unchecked Sendable {
-      public init(sampleRate: Double, song: Song, kit: Kit)
+      public init(sampleRate: Double, song: Song, kit: ResolvedKit)
       // main thread:
       public func send(_ command: TransportCommand)
-      public func publish(song: Song); public func publish(kit: Kit)
+      public func publish(song: Song); public func publish(kit: ResolvedKit)   // the latest always wins
       public func drainRetired()                  // releases replaced songs/kits on the calling (main) thread
       public func position() -> PlaybackPosition
       public var midiEvents: SPSCQueue<TimedEvent> { get }   // render → MIDI thread (Task 24)
@@ -858,41 +898,51 @@ No code. Done when every verification command prints what's listed.
 
   // App
   @MainActor @Observable final class EngineController {
-      init(song: Song, kit: Kit)
+      typealias KitSource = @Sendable (_ sampleRate: Double) -> ResolvedKit   // called again when the rate changes
+      init(song: Song, kit: @escaping KitSource)
       private(set) var isRunning: Bool
       private(set) var latency: (output: Double, ioBuffer: Double)
       func start() throws; func play(); func stop(); func queue(boxID: UUID); func setMode(_ m: PlayMode)
-      func apply(song: Song); func apply(kit: Kit)
+      func apply(song: Song); func apply(kit: @escaping KitSource)
       func currentPosition() -> PlaybackPosition    // polled by TimelineView
       var mixWithOthers: Bool { get set }
   }
   ```
 - Bridge rules: commands, songs, kits travel in `SPSCQueue`s (capacities 64/8/4); the render thread pops them at the
-  start of each block, applies them, and pushes the *replaced* song/kit into `retired` queues so deallocation happens on
-  the main thread (`drainRetired()` from a 0.5 s main-thread timer in `EngineController`). Position written to the
+  start of each block and applies them; the renderer's retire sinks push what it no longer needs into `retired` queues so
+  deallocation happens on the main thread (`drainRetired()` from a 0.1 s main-thread timer in `EngineController`). The
+  render thread takes a new song or kit only when the retired queue has room for the old one (and `canReplaceKit`).
+  When a queue is full, the main thread keeps the latest song or kit as *pending* and sends it at the next drain or
+  publish, so dragging never loses the last edit. Position written to the
   mailbox at the end of every block. Event sink converts frame offsets to host time
-  (`hostTimeSeconds + offset / sampleRate`) and pushes `TimedEvent`s (drop if full).
+  (`hostTimeSeconds + offset / sampleRate`) and pushes `TimedEvent`s (drop if full); count-in clicks
+  (`ringIndex == ScheduledEvent.countInRingIndex`) are not pushed.
 - Keep every `AVAudioSession` call in `AudioSessionManager`; `EngineController` never imports it directly (Task 21a swaps
   it for a Mac version).
 - Engine rules: `AVAudioSession` `.playback`, options `.mixWithOthers` only if the setting is on; preferred IO buffer
   0.005 s; activate. `AVAudioEngine` → `AVAudioSourceNode` (mono float, hardware sample rate) → `mainMixerNode`.
   In the source node block: host seconds from `AudioTimeStamp.mHostTime` via `AVAudioTime.seconds(forHostTime:)`;
   call `bridge.render`. On `AVAudioSession.interruptionNotification` `.began` → `stop()`; `.ended` with
-  `.shouldResume` → restart engine and `play()`. On `routeChangeNotification` and
-  `AVAudioEngineConfigurationChange` → rebuild the source node with the new rate (recreate `RenderBridge` with the
-  current song/kit), refresh `latency`. Background audio key is already in Info.plist (Task 1).
-- [ ] **Step 1: Write the failing bridge tests:** `commandStartsPlayback` (send `.start`, render 512 →
+  `.shouldResume` → restart engine and `play()`. On `routeChangeNotification` with reason
+  `.oldDeviceUnavailable` (headphones unplugged, Bluetooth gone) → `stop()`, and stay stopped until the user presses play
+  (the owner's choice). On any other route change that alters the output, and on `AVAudioEngineConfigurationChange` →
+  rebuild the source node with the new rate: new `RenderBridge` with the current song, the kit made again for the new rate
+  by its `KitSource`, the same mode and current box, then, if it was playing, `.startAt(currentBox, countIn: false)`.
+  Refresh `latency` in both cases. The decision (stop, rebuild and go on, or ignore) is a pure function with its own test. Background audio key is already in Info.plist (Task 1).
+- [ ] **Step 1: Write the failing bridge tests** (songs with `countInBars = 0` unless stated): `commandStartsPlayback` (send `.start`, render 512 →
   `position().isPlaying`), `publishedSongIsUsed` (publish song with kick at 0, start, render → non-zero frame 0),
   `retiredSongsAreReturned` (publish twice, render, `drainRetired()` releases one — check with a weak reference to a
   class box wrapper in the test), `midiEventsCarryHostTime` (hostTime 10.0, kick at frame 0 and 24_000 at 120 BPM →
   hostTimes 10.0 and 10.5), `restartKeepsCurrentBox` (Review Focus 3: queue B, play into B, `.stop`, `.start` → first
-  plan is B at beat 0 after count-in).
+  plan is B at beat 0 after count-in), `lastOfManyPublishedSongsIsHeard` (publish 100 songs without rendering, then
+  render and drain → the last one plays), `songsAreNeverReleasedOnTheRenderThread`, `countInClicksAreNotMIDIEvents`; app
+  test `lostOutputStopsPlayback` (output gone → stopped; new device connected → still running, same box).
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement `RenderBridge`.** **Step 4: Run** → PASS.
 - [ ] **Step 5: Implement `EngineController` + `AudioSessionManager`.** Temporary debug button in the Circle area:
   "Play Rock preset" (loads `PresetLibrary` Rock, `apply`, `play`).
 - [ ] **Step 6: Verify on simulator** (XcodeBuildMCP build & run): tap the button, hear the beat; screenshot. Then on
-  the iPad: lock the screen → playback continues; play music in another app → Drum Circle interrupts it (mix off);
-  unplug/plug headphones → keeps playing.
+  the iPad: lock the screen → playback continues; play music in another app → Rythmicle interrupts it (mix off);
+  connect Bluetooth headphones while playing → goes on there; switch them off → playback stops. (No wired headphones.)
 - [ ] **Step 7: Commit** `"Render bridge and AVAudioEngine wiring"`.
 
 ### Task 14: Import a kit from Files
@@ -912,7 +962,8 @@ No code. Done when every verification command prints what's listed.
   }
   public enum KitLoader { public static func loadAll(from kitsDirectory: URL, sampleRate: Double) -> [Kit] }
   ```
-- Keyword rules (lower-case, split on non-letters/digits into tokens; first matching rule wins):
+- Keyword rules (lower-case, split into tokens on non-letters/digits **and between letters and digits**, so `Kick01`,
+  `snare2` and `HH1` match; first matching rule wins):
   hat-tokens = {hat, hh, hihat, chh, ohh}. 1) open|ohh + hat-token → openHat 2) pedal|foot|phh + hat-token → pedalHat
   3) hat-token → closedHat 4) kick|bd|kik → kick 5) snare|sd|snr → snare 6) rim|stick|rs → rim 7) clap|cp → clap
   8) tom + (low|lo|floor|ft) → tomLow 9) tom + (hi|high) → tomHigh 10) tom → tomMid 11) ride → ride
@@ -923,11 +974,14 @@ No code. Done when every verification command prints what's listed.
   CAF into `kitsDirectory/<slug>/<role>.caf` and write `kit.json` (`{"id","name","roles":{role: file}}`).
 - [ ] **Step 1: Write the failing tests:** `roleTable` with cases `"Kick_01.wav"→kick`, `"OH Open Hat.wav"→openHat`,
   `"HH closed.aif"→closedHat`, `"SD-Ghost.wav"→snare`, `"Floor Tom.wav"→tomLow`, `"Hi Tom 2.wav"→tomHigh`,
-  `"Cowbell.wav"→cowbell`, `"bdrum.wav"→nil` (whole-token matching: "bdrum" is not "bd"), `"notes.txt"→nil`;
+  `"Cowbell.wav"→cowbell`, `"Kick01.wav"→kick`, `"snare2.wav"→snare`, `"HH1.wav"→closedHat`, `"bdrum.wav"→nil` (whole-token matching: "bdrum" is not "bd"), `"notes.txt"→nil`;
   `importConvertsAndTrims` (Review Focus 5: write a stereo 96 kHz 24-bit 10 s sine `kick.wav` with `AVAudioFile` in
   the test → imported kick is 4 s × 48_000 frames, mono, one trim warning); `importWarnsOnSilentFile`;
   `unmatchedFilesAreReported`; `loadAllFindsImportedKit`.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- Missing roles stay missing in the imported `Kit`; `ResolvedKit` (Task 10) fills them. An unknown `song.kitID` plays the
+  Synth kit.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS. Then try it on real files: copies of a few
+  one-shots from the owner's sample folder (read-only, never committed; see `docs/QUESTIONS.md`).
 - [ ] **Step 5: Commit** `"Kit import from folders"`.
 
 ---
@@ -1167,7 +1221,7 @@ No code. Done when every verification command prints what's listed.
   UI test `testTapPadRecords`: blank song, open Tap pad, select Snare, Record, tap pad 4 times over ~2 s, stop →
   Snare ring's accessibility value is not "no hits".
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** (invoke `mobile-app-ui-design` first). **Step 4: Run** → PASS.
-- [ ] **Step 5: Device calibration check:** with wired headphones tap along to a 4-on-the-floor kick at 100 BPM with
+- [ ] **Step 5: Device calibration check:** with the iPad's own speaker (the owner has no wired headphones) tap along to a 4-on-the-floor kick at 100 BPM with
   snap off; the median offset of recorded hits should be within ±0.05 step. If not, adjust the default
   `userOffset` guidance text in Settings (do not hard-code a device-specific value). Repeat with AirPods and note the
   difference in Settings help text.
@@ -1233,7 +1287,7 @@ No code. Done when every verification command prints what's listed.
       public static func hostTicks(forSeconds s: Double, numer: UInt32, denom: UInt32) -> UInt64   // mach timebase
   }
   @MainActor final class MIDIOut {                             // one per app, both platforms
-      init() throws                                            // client + virtual source "Drum Circle"
+      init() throws                                            // client + virtual source "Rythmicle"
       func attach(_ bridge: RenderBridge?, outputLatency: Double)   // whose events are sent
       func setEnabled(_ on: Bool)
   }
@@ -1272,11 +1326,12 @@ No code. Done when every verification command prints what's listed.
 - [ ] **Step 2: Run** `./scripts/test-core.sh --filter "MIDISchedulingTests|LatencyModelTests"` → FAIL.
   **Step 3: Implement** the package parts. **Step 4: Run** → PASS.
 - [ ] **Step 5: Write the failing app test** `outputChangeRebuildsAndKeepsPlaying` (fake `AudioOutputMonitoring` changes
-  rate 48 000 → 44 100 while playing → still running, same current box, new latency).
+  rate 48 000 → 44 100 while playing → still running, same current box, new latency) and `lostDeviceStopsPlayback` (the
+  device in use disappears → stopped, as in Task 13; `onOutputChange` must say which of the two happened).
 - [ ] **Step 6: Run** `./scripts/test-app.sh mac` → FAIL. **Step 7: Implement** the target, monitor, engine split and
   `MIDIOut`. **Step 8: Run** `./scripts/test-app.sh` → PASS on iPad, iPhone and Mac.
 - [ ] **Step 9: Mac check (owner):** Rock plays; switching between speakers and headphones keeps it playing; in
-  GarageBand or Logic, a software-instrument track receives "Drum Circle" and plays in time.
+  GarageBand or Logic, a software-instrument track receives "Rythmicle" and plays in time.
 - [ ] **Step 10: Commit** `"macOS target, device audio and virtual MIDI source"`.
 
 ### Task 21b: Mac windows
@@ -1350,7 +1405,7 @@ No code. Done when every verification command prints what's listed.
 - [ ] **Step 5: Write the failing app tests:** `keyTapAndTouchAtTheSameTimeGiveTheSameHit` (same timestamp, snap off →
   equal step and offset), `keyForAMissingVoiceDoesNothing`, `bpmKeysStayWithin30To300`.
 - [ ] **Step 6: Run** `./scripts/test-app.sh mac` → FAIL. **Step 7: Implement.** **Step 8: Run** `./scripts/test-app.sh` → PASS.
-- [ ] **Step 9: Mac check (owner):** wired headphones, snap off, press F along to a four-on-the-floor kick at 100 BPM;
+- [ ] **Step 9: Mac check (owner):** the Mac's speakers, snap off, press F along to a four-on-the-floor kick at 100 BPM;
   the median offset is within ±0.05 step.
 - [ ] **Step 10: Commit** `"Keyboard control and key pads"`.
 
@@ -1549,7 +1604,8 @@ No new code unless a check fails (then fix test-first, in the owning task's file
 - [ ] Mac: space, 1–9, ←/→ and ⇧←/⇧→ work; typing a song name triggers none of them.
 - [ ] Mac: F, J, K, D, L record in time with snap off; a held key records one hit.
 - [ ] Mac: every menu command works, including Export… (⌘E); the exported WAV matches the iPad's.
-- [ ] Mac: GarageBand or Logic plays along from the virtual source "Drum Circle"; switching output device keeps playing.
+- [ ] Mac: GarageBand or Logic plays along from the virtual source "Rythmicle"; switching output device keeps playing;
+  unplugging the one in use stops.
 - [ ] `./scripts/test-core.sh` and `./scripts/test-app.sh` green for iPad, iPhone and Mac; no warnings.
   Commit `"v1 acceptance"` and tag `v1.0`.
 - [ ] **Later, does not block v1.0:** the same run on the real iPhone (TestFlight or an Apple silicon Mac).

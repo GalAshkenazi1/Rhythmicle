@@ -32,7 +32,7 @@ certificate, "Worldwide Developer Relations G3", isn't in your keychain; only an
 
 **Default:** none. This needs your OK.
 
-**Your answer:**
+**Your answer:** done.
 
 ## 2. Are automatic iPadOS updates off?
 **Blocking progress?** Not now. But iPadOS 27 needs Xcode 27, which can't run on this Mac, so an update would end testing
@@ -40,7 +40,7 @@ on the iPad.
 
 Your iPad is on iPadOS 26.3.1, which works. Check Settings → General → Software Update → Automatic Updates.
 
-**Your answer:**
+**Your answer:** done.
 
 ## 3. What can you plug into the iPad to listen?
 **Blocking progress?** Yes, for two checks: unplugging headphones while a beat plays (Task 13), and setting the tap-pad
@@ -49,7 +49,7 @@ timing (Task 20). Building carries on.
 The iPad Air (4th generation) has no headphone jack. You need USB-C headphones, a USB-C to 3.5 mm adapter or a USB audio
 interface. Bluetooth is too delayed to judge tap timing, but AirPods are useful as a second test.
 
-**Your answer:**
+**Your answer:** i'll use it's speaker, or bluetooth (understanding it cannot work with tapping)
 
 ## 4. Is your Apple developer account free or paid?
 **Blocking progress?** No.
@@ -59,7 +59,7 @@ question 13.
 
 **Default:** assume it's free.
 
-**Your answer:**
+**Your answer:** free.
 
 ## 5. Should the tempo trainer finish exactly on the target?
 **Blocking progress?** No.
@@ -71,7 +71,7 @@ Going from 100 to 110 BPM in steps of 3 currently stops at 109.
 
 **Default:** a, which is closest to your design doc.
 
-**Your answer:**
+**Your answer:** a
 
 ## 6. What happens when the headphones are unplugged?
 **Blocking progress?** No.
@@ -83,7 +83,7 @@ The plan says the beat keeps playing, restarting from the beginning of the curre
 
 **Default:** a, as in the plan.
 
-**Your answer:**
+**Your answer:** pause
 
 ## 7. What happens when you delete the box that's playing?
 **Blocking progress?** No.
@@ -93,7 +93,7 @@ The plan says the beat keeps playing, restarting from the beginning of the curre
 
 **Default:** a.
 
-**Your answer:**
+**Your answer:** a
 
 ## 8. Is "Drum Circle" the final name?
 **Blocking progress?** No.
@@ -103,7 +103,7 @@ it a separate app on the iPad, without your saved songs.
 
 **Default:** keep both.
 
-**Your answer:**
+**Your answer:** chnage to "Rythmicle"
 
 ## 9. Do you have drum samples to use?
 **Blocking progress?** No.
@@ -113,7 +113,7 @@ import tests realistic. If so, where is it?
 
 **Default:** test with generated files.
 
-**Your answer:**
+**Your answer:** i do! in /Users/mymac/Music/Ableton/DNB_orginized - but it's mostly for dnb.
 
 ## 10. How do the presets sound to you?
 **Blocking progress?** No. You can answer once there's sound.
@@ -125,7 +125,7 @@ Your pictures didn't show these, so they were chosen for you:
 
 **Default:** keep them.
 
-**Your answer:**
+**Your answer:** ok
 
 ## 11. Should count-in clicks go out over MIDI?
 **Blocking progress?** No.
@@ -134,7 +134,7 @@ If they do, a connected instrument plays the clicks as notes.
 
 **Default:** no, you only hear them from the app.
 
-**Your answer:**
+**Your answer:** no
 
 ## 12. GarageBand or Logic?
 **Blocking progress?** No.
@@ -143,7 +143,7 @@ Which one do you use on the Mac? It's for checking MIDI and exported files.
 
 **Default:** GarageBand.
 
-**Your answer:**
+**Your answer:** 
 
 ## 13. Do you want Ableton Link or a real iPhone test?
 **Blocking progress?** No.
@@ -155,4 +155,4 @@ Both are optional.
 
 **Default:** skip both. The iPhone layout is checked in the simulator only.
 
-**Your answer:**
+**Your answer:** skip.

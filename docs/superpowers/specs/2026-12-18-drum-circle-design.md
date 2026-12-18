@@ -1,7 +1,8 @@
-# Drum Circle — Design
+# Rythmicle — Design
 
 Date: 2026-12-18 · Status: approach A approved; this doc awaits review together with the plan.
-Working name "Drum Circle" / code name `DrumCircle` (rename freely).
+App name **Rythmicle** (the owner's spelling), shown everywhere the user sees a name. The code name stays `DrumCircle` and
+the bundle ID `com.GalAshk.DrumCircle`.
 
 ## 1. Intent
 
@@ -102,7 +103,8 @@ Anti-goals (would be a failure even if it "works")
 - **Count-in**: 0–2 bars of click in the first box's meter before bar 1; click on every beat, beat 1 louder (v 1.0 vs 0.6).
 - Deleting the box that is playing or queued: playback moves to the first remaining box at the next bar line; chain
   entries pointing at a deleted box are removed. In Chain mode the chain carries on with its next entry instead; the
-  first remaining box applies in Jam mode, or when the chain has nothing left to play.
+  first remaining box applies in Jam mode, or when the chain has nothing left to play. The bar already playing is heard
+  to its end.
 
 ## 7. Sound
 
@@ -114,6 +116,10 @@ Anti-goals (would be a failure even if it "works")
 - Engine: 48 kHz (or hardware rate), mono mix, 64-voice pool (oldest voice stolen), open hat choked by closed/pedal hat.
 - Audio session: `.playback`, background audio enabled (keeps playing with screen locked), preferred IO buffer 5 ms,
   option "Mix with other apps" in Settings (off by default).
+- **Output changes**: when the output in use disappears (headphones unplugged, Bluetooth disconnected), playback stops and
+  stays stopped until the user presses play, which starts the current box from its beginning. Any other change (a new
+  output connected, another one chosen, a new sample rate) keeps playing from the start of the current box, without a
+  count-in. The same on the Mac.
 - **Latency**: the playhead drawing and tap-pad timing subtract `outputLatency + ioBufferDuration` plus a manual
   offset slider (−50…+50 ms) in Settings.
 
@@ -176,7 +182,7 @@ Saving: autosave 1 s after the last edit, plus explicit "Save as…". Files are 
   Save As… (⇧⌘S), Export… (⌘E), New Window (⌥⌘N, opens on the library), Settings (⌘,).
 - **Audio**: `AVAudioEngine` on the current output device, without `AVAudioSession`; latency is read from the device
   and follows device changes.
-- **MIDI**: the virtual source "Drum Circle" is visible to other apps on the same Mac.
+- **MIDI**: the virtual source "Rythmicle" is visible to other apps on the same Mac.
 - **Not on Mac**: Ableton Link, background-audio handling.
 
 ## 9. Output
@@ -185,8 +191,9 @@ Saving: autosave 1 s after the last edit, plus explicit "Save as…". Files are 
   rendered offline by the same renderer as playback (bit-identical timing); 2 s tail for decays; shared via share sheet.
 - **MIDI file**: SMF type 1, 960 PPQ, one track per ring + a conductor track (tempo + time-signature per bar),
   channel 10, General MIDI drum notes; ring hits keep swing/offset (rounded to ticks), humanize included.
-- **Live MIDI out** (CoreMIDI): virtual source "Drum Circle", plus sending to chosen destinations (USB, network
-  session, Bluetooth); note-off 50 ms after note-on; events time-stamped from the render clock.
+- **Live MIDI out** (CoreMIDI): virtual source "Rythmicle", plus sending to chosen destinations (USB, network
+  session, Bluetooth); note-off 50 ms after note-on; events time-stamped from the render clock. Count-in clicks are
+  not sent.
 - **Ableton Link** (optional, last; iPad and iPhone only): tempo and bar phase follow the Link session (quantum = beats in the current
   bar); needs the multicast entitlement.
 
