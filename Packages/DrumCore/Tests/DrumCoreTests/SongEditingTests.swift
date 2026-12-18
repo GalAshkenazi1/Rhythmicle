@@ -17,6 +17,65 @@ private extension Song {
     var chainNames: String { chain.map { box($0.boxID)?.name ?? "?" }.joined() }
 }
 
+// MARK: Song
+
+@Test func renameTrimsAndIgnoresBlankNames() {
+    var song = makeSong()
+    song.rename(to: "  Night groove \n")
+    #expect(song.name == "Night groove")
+    for blank in ["", "  ", "\n\t"] { song.rename(to: blank) }
+    #expect(song.name == "Night groove")
+    #expect(song.validate().isEmpty)
+}
+
+@Test(arguments: [(90, 90), (0, 30), (1e300, 300), (.infinity, 300), (-.infinity, 30), (.nan, 120)]
+      as [(Double, Double)])
+func setBPMClampsAndSkipsNaN(value: Double, expected: Double) {
+    var song = makeSong()
+    song.setBPM(120)
+    song.setBPM(value)
+    #expect(song.bpm == expected)
+    #expect(song.validate().isEmpty)
+}
+
+@Test(arguments: [(0, 0), (1, 1), (2, 2), (-1, 0), (3, 2), (Int.min, 0), (Int.max, 2)])
+func setCountInBarsClamps(value: Int, expected: Int) {
+    var song = makeSong()
+    song.setCountInBars(value)
+    #expect(song.countInBars == expected)
+    #expect(song.validate().isEmpty)
+}
+
+@Test func setTempoTrainerClampsAndSkipsNaN() {
+    var song = makeSong()
+    let good = TempoTrainer(isOn: true, stepBPM: 3, everyLoops: 8, targetBPM: 140)
+    song.setTempoTrainer(good)
+    #expect(song.tempoTrainer == good)
+    song.setTempoTrainer(TempoTrainer(isOn: false, stepBPM: .nan, everyLoops: 2, targetBPM: .nan))
+    #expect(song.tempoTrainer == TempoTrainer(isOn: false, stepBPM: 3, everyLoops: 2, targetBPM: 140))
+    song.setTempoTrainer(TempoTrainer(isOn: true, stepBPM: 0, everyLoops: 0, targetBPM: 0))
+    #expect(song.tempoTrainer == TempoTrainer(isOn: true, stepBPM: 1, everyLoops: 1, targetBPM: 30))
+    #expect(song.validate().isEmpty)
+    song.setTempoTrainer(TempoTrainer(isOn: true, stepBPM: .infinity, everyLoops: .max, targetBPM: 1e300))
+    #expect(song.tempoTrainer == TempoTrainer(isOn: true, stepBPM: 10, everyLoops: 32, targetBPM: 300))
+    #expect(song.validate().isEmpty)
+}
+
+@Test func setTempoTrainerToNilRemovesIt() {
+    var song = makeSong()
+    song.setTempoTrainer(TempoTrainer(isOn: true, stepBPM: 3, everyLoops: 8, targetBPM: 140))
+    song.setTempoTrainer(nil)
+    #expect(song.tempoTrainer == TempoTrainer() && !song.tempoTrainer.isOn)
+    #expect(song.validate().isEmpty)
+}
+
+@Test func setKitIDChangesTheKit() {
+    var song = makeSong()
+    song.setKitID("my-kit")
+    #expect(song.kitID == "my-kit")
+    #expect(song.validate().isEmpty)
+}
+
 // MARK: Hits
 
 @Test func toggleHitAddsAndRemoves() {
@@ -298,9 +357,11 @@ func setBPMOverrideClampsAndClears(value: Double?, expected: Double?) {
 
 @Test func unknownBoxesChangeNothing() {
     var song = makeSong("AB")
+    song.toggleHit(boxID: song.id("A"), ring: 0, step: 0)
     let before = song
     let id = UUID()
     song.toggleHit(boxID: id, ring: 0, step: 0)
+    song.setVelocity(0.5, boxID: id, ring: 0, step: 0)
     song.upsertHit(Hit(step: 0), boxID: id, ring: 0)
     song.setStepCount(8, boxID: id, ring: 0)
     song.replaceRing(song.boxes[0].rings[0], boxID: id)

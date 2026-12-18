@@ -313,7 +313,8 @@ No code. Done when every verification command prints what's listed.
 - [x] **Step 2: Run** `./scripts/test-core.sh --filter "MeterTests|RingTests|SongTests"` → FAIL (types missing).
 - [x] **Step 3: Implement the types.** Decode `style`, `tint`, `isMuted`, `isSoloed` with `decodeIfPresent` and
   defaults, so hand-written JSON may omit them. Remap rule (spec §5): `new = Int((Double(step) / Double(old) * Double(n)).rounded()) % n`;
-  on collision keep the higher velocity; offsets reset to 0. Ring `init` sorts, de-duplicates (keep louder) and clamps.
+  on collision keep the higher velocity; offsets reset to 0. Ring `init` sorts, de-duplicates (keep louder) and clamps;
+  `Ring.init(from:)` throws `DecodingError.dataCorrupted` instead of repairing anything.
   Validation ranges from Global Constraints; meter valid when beats 1…32 and unit ∈ {2,4,8,16}.
 - [x] **Step 4: Run** → PASS.
 - [x] **Step 5: Commit** `git commit -am "Model types with remap and validation"` (add new files first).
@@ -440,7 +441,8 @@ No code. Done when every verification command prints what's listed.
     var bpm: Double; var isCountIn: Bool; var lengthBeats: Double { meter.quarterNotesPerBar };
     var endBeat: Double { startBeat + lengthBeats } }` — count-in bars have negative `barIndex` (−2, −1).
   - `struct ScheduledEvent: Equatable, Sendable { var beat: Double /* absolute */; var voice: VoiceRole;
-    var gain: Float; var velocity: Double; var ringIndex: Int }`
+    var gain: Float; var velocity: Double; var ringIndex: Int; static let countInRingIndex = -1 }`
+    (`ringIndex` of a count-in click is `countInRingIndex`)
   - `enum Scheduler { static func events(for plan: BarPlan, in window: Range<Double>, song: Song,
     into out: inout ContiguousArray<ScheduledEvent>) }` — **appends**; caller clears. Count-in plans emit `.click` on
     every beat of `plan.meter` (spacing `4/unit` beats), velocity 1.0 on beat 1 and 0.6 otherwise. Real bars use
@@ -504,8 +506,10 @@ No code. Done when every verification command prints what's listed.
       public mutating func nextBar() -> BarPlan     // plan for the upcoming bar; advances
   }
   ```
-  Rules from spec §6. Effective BPM = `(box.bpmOverride ?? song.bpm) + trainerIncrease`; increase grows by `stepBPM`
-  after every `everyLoops` completed loops while `song.bpm + increase + stepBPM ≤ targetBPM`.
+  Rules from spec §6. Effective BPM = `(box.bpmOverride ?? song.bpm) + trainerIncrease`, where a
+  result that is not finite becomes 100 and the rest is clamped to 30–300. The increase grows by `stepBPM` after every
+  `everyLoops` completed loops until `song.bpm + increase` is `targetBPM`; the last step is shortened so that it lands
+  exactly there and never passes it.
 
 - [x] **Step 1: Write the failing tests** (helper `makeSong(boxes: [(name, meter)], chain: [(name, repeats)])`, which
   sets `countInBars = 0` unless a test says otherwise; boxes have one kick ring)
@@ -520,6 +524,7 @@ No code. Done when every verification command prints what's listed.
   @Test func trainerInJam() {                 // bpm 100, step 2, every 2, target 104, trainer on
       // bpms of 7 bars == [100, 100, 102, 102, 104, 104, 104]
   }
+  @Test func trainerShortensTheLastStepToLandOnTheTarget()   // step 3, target 110 → 100,103,106,109,110,110
   @Test func trainerInChainCountsPasses()     // chain [A×1, B×1], every 1, step 2, target 110 → 100,100,102,102
   @Test func bpmOverridePlusTrainer()         // B override 140, increase 2 → 142
   @Test func trainerTargetBelowBPMNeverIncreases()
@@ -548,7 +553,9 @@ No code. Done when every verification command prints what's listed.
   `deleteBox(_:) -> Bool` (false if last; removes its chain entries), `renameBox(_:to:)`,
   `setMeter(_:boxID:)`, `setBPMOverride(_:boxID:)`, `setFeel(_:boxID:)`, `setTint(_:boxID:)`, `setStyle(_:boxID:ring:)`,
   `moveRing(from:to:boxID:)`, `appendChainEntry(boxID:repeats:)`,
-  `removeChainEntry(at:)`, `moveChainEntry(from:to:)`, `setRepeats(_:at:)` (clamped 1…16).
+  `removeChainEntry(at:)`, `moveChainEntry(from:to:)`, `setRepeats(_:at:)` (clamped 1…16), `rename(to:)` (trimmed;
+  blank ignored), `setBPM(_:)`, `setCountInBars(_:)`, `setTempoTrainer(_: TempoTrainer?)` (nil = the default trainer,
+  off), `setKitID(_:)`. Numbers are clamped, NaN is ignored.
 
 - [x] **Step 1: Write the failing tests** — one `@Test` per operation, each asserting the changed field and that
   `validate()` stays empty; plus `addBoxNamesNextFreeLetter` (delete B from A,B,C → new box is "B"),
@@ -578,7 +585,7 @@ No code. Done when every verification command prints what's listed.
   `hits` get the ring's `velocity` (default 1.0); `soft` (`{"7":0.45}`) adds or overrides hits with the given
   velocity; `style` optional (default by voice); ring order in JSON = outermost first.
   Content: exactly the 15 presets of spec §11, in that order, ids `house, reggaeton, boom-bap, trap, uk-garage, dnb,
-  amen, funk, rumba-clave, rock, one-drop, son-clave, bossa, bembe, poly-345`. Tints: pick per the colour names in §11.
+  amen, funk, rumba-clave, rock, one-drop, son-clave, bossa, bembe, poly-345`. Tints: the exact hex values in §11.
 
 - [x] **Step 1: Write the failing tests**
   ```swift

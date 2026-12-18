@@ -453,11 +453,55 @@ func aBoxWithAnUnsupportedMeterIsSilent(meter: Meter) {
     #expect(beats == [[0, 1, 2, 3], [], [8, 9, 10, 11]])
 }
 
+// MARK: Tempo limits
+
+@Test(arguments: [(0, 30), (-10, 30), (29.9, 30), (300.1, 300), (1e300, 300), (.nan, 100), (.infinity, 100),
+                  (-.infinity, 100)] as [(Double, Double)])
+func temposOutsideTheRangeArePlannedInsideIt(bpm: Double, expected: Double) {
+    var song = makeSong(boxes: [("A", Meter(4, 4))], bpm: bpm, countInBars: 1)
+    var fromSong = Transport(song: song)
+    #expect(fromSong.bars(3).map(\.bpm) == [expected, expected, expected])
+
+    song.bpm = 120
+    song.boxes[0].bpmOverride = bpm
+    var fromOverride = Transport(song: song)
+    #expect(fromOverride.bars(3).map(\.bpm) == [expected, expected, expected])
+}
+
+@Test func overridePlusTrainerStopsAtTheFastestTempo() {
+    var song = makeSong("A", trainer: trainer(step: 10, target: 200))
+    song.boxes[0].bpmOverride = 285
+    var transport = Transport(song: song)
+    #expect(transport.bars(4).map(\.bpm) == [285, 295, 300, 300])
+    #expect(transport.trainerIncrease == 30)
+}
+
 // MARK: Tempo trainer
 
-@Test func trainerNeverPassesTheTarget() {
-    var transport = Transport(song: makeSong("A", trainer: trainer(step: 3, target: 107)))
-    #expect(transport.bars(5).map(\.bpm) == [100, 103, 106, 106, 106])
+@Test func trainerShortensTheLastStepToLandOnTheTarget() {
+    var transport = Transport(song: makeSong("A", trainer: trainer(step: 3, target: 110)))
+    #expect(transport.bars(7).map(\.bpm) == [100, 103, 106, 109, 110, 110, 110])
+    #expect(transport.trainerIncrease == 10)
+}
+
+/// Fractions that have no exact Double must not leave the tempo a hair beside the target.
+@Test func trainerLandsOnFractionalTargets() {
+    for tenth in 1..<10 {
+        let target = 110 + Double(tenth) / 10
+        let song = makeSong(boxes: [("A", Meter(4, 4))], bpm: 100.1, trainer: trainer(step: 2.7, target: target))
+        var transport = Transport(song: song)
+        let tempos = transport.bars(8).map(\.bpm)
+        #expect(tempos.allSatisfy { $0 <= target } && tempos.last == target, "\(target): \(tempos)")
+    }
+}
+
+@Test func trainerNeverSlowsDownWhenTheSongPassesTheTarget() {
+    var song = makeSong("A", trainer: trainer(target: 104))
+    var transport = Transport(song: song)
+    #expect(transport.bars(3).map(\.bpm) == [100, 102, 104])
+    song.bpm = 103
+    transport.update(song: song)
+    #expect(transport.bars(2).map(\.bpm) == [107, 107])
 }
 
 @Test func countInBarsAreNotLoops() {

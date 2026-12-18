@@ -15,7 +15,7 @@ public struct SongSummary: Identifiable, Sendable {
 
 public enum SongStoreError: Error, Equatable {
     case notFound(UUID)
-    /// The file was written by a newer version of the app.
+    /// The file's schema version is not the one this app reads (1), whether higher or lower.
     case unsupportedSchema(Int)
     /// Why the file cannot be opened as a song, or why a song was not saved because it could not be opened again.
     case unreadable(String)

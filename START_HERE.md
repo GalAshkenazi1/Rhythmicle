@@ -11,7 +11,7 @@ drum-circle/
 └── docs/
     ├── META_PLAN.md              ← sessions, checkpoints, prompts to paste
     ├── superpowers/specs/2026-12-18-drum-circle-design.md   ← the design
-    ├── superpowers/plans/2026-12-18-drum-circle.md          ← the 27-task build plan
+    ├── superpowers/plans/2026-12-18-drum-circle.md          ← the 32-task build plan
     └── design/
         ├── mockups/              ← circle-editor.png, boxes-and-chain.png, tap-pad.png
         └── reference/            ← your 8 screenshots from the videos + README

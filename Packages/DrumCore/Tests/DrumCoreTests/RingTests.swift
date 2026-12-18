@@ -100,14 +100,41 @@ import Testing
     #expect(!r.isMuted && !r.isSoloed)
 }
 
-@Test func decodingRingNormalises() throws {
+private func decodeRing(stepCount: Int = 8, hits: String) throws -> Ring {
     let json = #"""
-    {"id":"\#(UUID().uuidString)","voice":"kick","stepCount":99,"isMuted":true,"isSoloed":true,"style":"dots","hits":[
-      {"step":31,"velocity":4,"offset":0.5},{"step":32,"velocity":1,"offset":0},{"step":-1,"velocity":1,"offset":0},
-      {"step":2,"velocity":0.2,"offset":0},{"step":2,"velocity":0.8,"offset":0}]}
+    {"id":"\#(UUID().uuidString)","voice":"kick","stepCount":\#(stepCount),"isMuted":true,"isSoloed":true,
+     "style":"dots","hits":[\#(hits)]}
     """#
-    let r = try JSONDecoder().decode(Ring.self, from: Data(json.utf8))
+    return try JSONDecoder().decode(Ring.self, from: Data(json.utf8))
+}
+
+@Test func decodingKeepsValuesAtTheirLimits() throws {
+    let r = try decodeRing(stepCount: 32, hits: #"""
+    {"step":31,"velocity":1,"offset":0.49},{"step":0,"velocity":0.05,"offset":-0.5}
+    """#)
     #expect(r.stepCount == 32)
-    #expect(r.hits == [Hit(step: 2, velocity: 0.8), Hit(step: 31, velocity: 1, offset: 0.5.nextDown)])
+    #expect(r.hits == [Hit(step: 0, velocity: 0.05, offset: -0.5), Hit(step: 31, velocity: 1, offset: 0.49)])
     #expect(r.isMuted && r.isSoloed && r.style == .dots)
+    #expect(try decodeRing(stepCount: 2, hits: "").stepCount == 2)
+}
+
+/// Clamping to the last offset below 0.5 must not make a ring that cannot be opened again.
+@Test func clampedHitsSurviveJSON() throws {
+    let r = Ring(voice: .kick, stepCount: 4, hits: [Hit(step: 0, velocity: 0, offset: 9),
+                                                    Hit(step: 1, velocity: 9, offset: -9)])
+    #expect(try JSONDecoder().decode(Ring.self, from: JSONEncoder().encode(r)) == r)
+}
+
+/// Repairing these instead would lose the hits for good at the next autosave.
+@Test(arguments: [
+    (1, ""), (0, ""), (33, ""), (-4, ""),
+    (8, #"{"step":8,"velocity":1,"offset":0}"#), (8, #"{"step":-1,"velocity":1,"offset":0}"#),
+    (8, #"{"step":0,"velocity":0.04,"offset":0}"#), (8, #"{"step":0,"velocity":1.01,"offset":0}"#),
+    (8, #"{"step":0,"velocity":1,"offset":0.5}"#), (8, #"{"step":0,"velocity":1,"offset":-0.51}"#),
+    (8, #"{"step":2,"velocity":0.2,"offset":0},{"step":2,"velocity":0.8,"offset":0}"#),
+])
+func decodingRefusesABadRing(stepCount: Int, hits: String) {
+    #expect { try decodeRing(stepCount: stepCount, hits: hits) } throws: {
+        if case DecodingError.dataCorrupted = $0 { true } else { false }
+    }
 }

@@ -5,6 +5,41 @@ import Foundation
 ///
 /// None of these change `updatedAt`; the app sets it when saving.
 extension Song {
+    // MARK: Song
+
+    /// Spaces and line breaks around the name are removed; a name with nothing else in it is ignored.
+    public mutating func rename(to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        self.name = trimmed
+    }
+
+    public mutating func setBPM(_ bpm: Double) {
+        guard !bpm.isNaN else { return }
+        self.bpm = bpm.clamped(to: Limits.bpm)
+    }
+
+    public mutating func setCountInBars(_ bars: Int) {
+        countInBars = bars.clamped(to: Limits.countInBars)
+    }
+
+    /// Nil puts back the trainer of a new song, which is off. A value that is NaN keeps its current setting; the
+    /// others still change.
+    public mutating func setTempoTrainer(_ trainer: TempoTrainer?) {
+        guard let trainer else {
+            tempoTrainer = TempoTrainer()
+            return
+        }
+        tempoTrainer.isOn = trainer.isOn
+        tempoTrainer.everyLoops = trainer.everyLoops.clamped(to: Limits.trainerLoops)
+        if !trainer.stepBPM.isNaN { tempoTrainer.stepBPM = trainer.stepBPM.clamped(to: Limits.trainerStepBPM) }
+        if !trainer.targetBPM.isNaN { tempoTrainer.targetBPM = trainer.targetBPM.clamped(to: Limits.bpm) }
+    }
+
+    public mutating func setKitID(_ id: String) {
+        kitID = id
+    }
+
     // MARK: Hits
 
     /// Adds a full-velocity hit, or removes the one already there.

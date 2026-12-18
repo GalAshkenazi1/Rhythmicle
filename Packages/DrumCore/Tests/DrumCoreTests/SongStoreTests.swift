@@ -251,6 +251,26 @@ func badContentIsUnreadable(content: String) throws {
     #expect(try temp.text(s.id) == before)
 }
 
+/// Opening it with the ring repaired would let the next autosave overwrite what the file says.
+@Test func songWithABadRingIsUnreadableButKept() throws {
+    let temp = try TempStore()
+    let s = song("Bad ring")
+    try temp.store.save(s)
+    try temp.edit(s.id) { object in
+        var boxes = object["boxes"] as! [[String: Any]]
+        var rings = boxes[0]["rings"] as! [[String: Any]]
+        rings[1]["hits"] = [["step": 16, "velocity": 1, "offset": 0]]
+        boxes[0]["rings"] = rings
+        object["boxes"] = boxes
+    }
+    let before = try temp.text(s.id)
+    #expect { try temp.store.load(id: s.id) } throws: { isUnreadable($0) }
+    #expect(temp.store.list().map(\.isReadable) == [false])
+    #expect(temp.store.list().map(\.id) == [s.id])
+    #expect(try temp.text(s.id) == before)
+    #expect(try temp.fileNames() == ["\(s.id.uuidString).json"])
+}
+
 @Test func invalidDateIsUnreadable() throws {
     let temp = try TempStore()
     let s = song("T")

@@ -133,13 +133,15 @@ public struct Transport: Sendable {
     }
 
     /// A missing box, or one with an unsupported meter, is planned as 4/4: a bar whose length is not
-    /// positive and finite would stall the beat line.
+    /// positive and finite would stall the beat line. The tempo is kept within `Limits.bpm` for the same reason.
     private func plan(boxID: UUID, barIndex: Int, isCountIn: Bool) -> BarPlan {
         let box = song.box(boxID)
         var meter = Meter(4, 4)
         if let box, box.meter.isValid { meter = box.meter }
-        return BarPlan(barIndex: barIndex, startBeat: nextStartBeat, boxID: boxID, meter: meter,
-                       bpm: (box?.bpmOverride ?? song.bpm) + trainerIncrease, isCountIn: isCountIn)
+        let wantedBPM = (box?.bpmOverride ?? song.bpm) + trainerIncrease
+        let bpm = wantedBPM.isFinite ? wantedBPM.clamped(to: Limits.bpm) : 100
+        return BarPlan(barIndex: barIndex, startBeat: nextStartBeat, boxID: boxID, meter: meter, bpm: bpm,
+                       isCountIn: isCountIn)
     }
 
     // MARK: Tempo trainer
@@ -161,9 +163,10 @@ public struct Transport: Sendable {
         loops += 1
         guard loops >= max(trainer.everyLoops, 1) else { return }
         loops = 0
-        guard trainer.stepBPM.isFinite, trainer.stepBPM > 0, trainer.targetBPM.isFinite,
-              song.bpm + trainerIncrease + trainer.stepBPM <= trainer.targetBPM else { return }
-        trainerIncrease += trainer.stepBPM
+        guard trainer.stepBPM.isFinite, trainer.stepBPM > 0, trainer.targetBPM.isFinite else { return }
+        // The last step is shortened to land on the target. If the song is already past it, the tempo stays.
+        let next = min(trainerIncrease + trainer.stepBPM, trainer.targetBPM - song.bpm)
+        if next > trainerIncrease { trainerIncrease = next }
     }
 }
 
