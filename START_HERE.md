@@ -43,7 +43,8 @@ Follow **Task 0** in the plan (`docs/superpowers/plans/2026-12-18-drum-circle.md
    npx skills add https://github.com/ceorkm/mobile-app-ui-design --skill mobile-app-ui-design
    claude mcp add XcodeBuildMCP -- npx -y xcodebuildmcp@latest mcp
    ```
-7. Xcode → Settings → Accounts → add your Apple ID. On the iPhone: Settings → Privacy & Security → Developer Mode → On.
+7. Xcode → Settings → Accounts → add your Apple ID. On the iPad: Settings → Privacy & Security → Developer Mode → On.
+   Keep the iPad on iPadOS 26 and turn off automatic updates: iPadOS 27 needs an Xcode this Mac can't run.
 8. Check: `xcodebuild -version`, `xcodegen --version`, `node --version`, and `claude mcp list` (XcodeBuildMCP connected).
 
 ## 3. Start building

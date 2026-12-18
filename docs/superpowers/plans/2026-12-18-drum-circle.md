@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A personal iPhone/iPad app that sequences drum loops on concentric rings (one polygon per voice), with
+**Goal:** A personal iPad app that sequences drum loops on concentric rings (one polygon per voice), with
 polyrhythms, multi-box songs switched live at the bar line, a tap pad, presets, saving, audio/MIDI export and live
 MIDI out.
 
@@ -21,7 +21,7 @@ Sessions and checkpoints: `docs/META_PLAN.md`.
 
 ## Global Constraints
 
-- Deployment target iOS / iPadOS **18.0**; universal app; iPhone portrait only, iPad all orientations.
+- Deployment target iOS / iPadOS **18.0**; **iPad only** (device family 2), all orientations. Only the screens may assume an iPad.
 - Swift **6** language mode with complete strict concurrency; zero warnings at the end of every task.
 - No third-party runtime dependencies (LinkKit only in Task 25).
 - The audio render path (`Renderer.render`, everything it calls, `RenderBridge.render`) never allocates, locks,
@@ -36,7 +36,7 @@ Sessions and checkpoints: `docs/META_PLAN.md`.
 
 Commands used throughout (created in Task 1):
 - Core tests: `./scripts/test-core.sh [--filter Name]` → wraps `swift test --package-path Packages/DrumCore`.
-- App build + tests: `./scripts/test-app.sh` → `xcodegen generate` then `xcodebuild test` on the iPhone simulator
+- App build + tests: `./scripts/test-app.sh` → `xcodegen generate` then `xcodebuild test` on the iPad simulator
   named in `scripts/sim-name.txt`.
 - In Claude Code, prefer the XcodeBuildMCP tools for build/run/screenshot; the scripts are the fallback.
 
@@ -73,7 +73,7 @@ DrumCircle/
 │   │   ├── Boxes/    BoxesScreen.swift  BoxCard.swift  ChainStrip.swift  TempoTrainerCard.swift
 │   │   ├── TapPad/   TapPadScreen.swift  TapPadModel.swift
 │   │   ├── Library/  LibraryScreen.swift  KitsScreen.swift  SettingsScreen.swift  ExportSheet.swift
-│   │   └── Root/     PhoneRoot.swift  PadRoot.swift
+│   │   └── Root/     PadRoot.swift
 │   └── Resources/  Assets.xcassets
 ├── AppTests/        ThemeTests.swift  AppModelTests.swift
 ├── AppUITests/      SmokeTests.swift
@@ -122,12 +122,13 @@ No code. Done when every verification command prints what's listed.
   xcodebuild -runFirstLaunch
   xcodebuild -downloadPlatform iOS -architectureVariant universal   # an Intel Mac needs the universal simulator
   ```
-  Verify: `xcodebuild -version` → `Xcode 26.3`. SDK is iOS 26.2; use no API newer than that. If the iPhone runs a newer iOS,
-  check that Xcode can run on it before the first device task (Task 13).
+  Verify: `xcodebuild -version` → `Xcode 26.3`. SDK is iOS 26.2; use no API newer than that. The iPad is on iPadOS 26: **keep
+  it there** (turn off automatic updates), because iPadOS 27 needs Xcode 27, which this Mac can't run.
 - [ ] **Step 2: Tools.** Install Homebrew (brew.sh), then `brew install xcodegen node git`.
   Verify: `xcodegen --version`, `node --version` (≥ 18).
 - [ ] **Step 3: Apple ID for device runs.** Xcode → Settings → Accounts → add Apple ID (free "Personal Team" is fine
-  until Task 25). On the iPhone/iPad: Settings → Privacy & Security → Developer Mode → On.
+  until Task 25). On the iPad: Settings → Privacy & Security → Developer Mode → On. Then check the
+  device early: plug in the iPad, and `xcrun devicectl list devices` should show it as connected.
 - [ ] **Step 4: Claude Code plugins and skills** (inside `claude`, in the project folder):
   ```text
   /plugin install superpowers@claude-plugins-official
@@ -146,13 +147,14 @@ No code. Done when every verification command prints what's listed.
 **Files:**
 - Create: `project.yml`, `.gitignore`, `scripts/test-core.sh`, `scripts/test-app.sh`, `scripts/sim-name.txt`
 - Create: `Packages/DrumCore/Package.swift`, `Sources/DrumCore/DrumCore.swift`, `Sources/DrumAudio/DrumAudio.swift`
-- Create: `App/DrumCircleApp.swift`, `App/Features/Root/PhoneRoot.swift`
+- Create: `App/DrumCircleApp.swift`, `App/Features/Root/PadRoot.swift`
 - Test: `Packages/DrumCore/Tests/DrumCoreTests/SmokeTests.swift`, `AppUITests/SmokeTests.swift`
 
 **Interfaces:**
 - Produces: package products `DrumCore`, `DrumAudio` (DrumAudio depends on DrumCore); app target `DrumCircle`;
-  test targets `AppTests` (hosted unit tests), `AppUITests`; `PhoneRoot` with four tabs labelled exactly
-  "Circle", "Boxes", "Tap pad", "Library".
+  test targets `AppTests` (hosted unit tests), `AppUITests`; `PadRoot`, a
+  `NavigationSplitView`: sidebar with a segmented switch labelled exactly "Boxes" and "Library", detail = Circle,
+  trailing `.inspector` = Rings, toolbar button "Tap pad" opening a sheet. Placeholders until each screen is built.
 
 - [x] **Step 1: `git init`, `.gitignore`** (`*.xcodeproj/`, `.build/`, `DerivedData/`, `.DS_Store`, `xcuserdata/`).
 - [x] **Step 2: `Package.swift`** — `swift-tools-version: 6.0`, platforms `.iOS(.v18), .macOS(.v15)`, targets
@@ -168,28 +170,31 @@ No code. Done when every verification command prints what's listed.
 - [x] **Step 5: Implement** `public enum DrumCore { public static let version = "0.1.0" }`. Run → PASS.
 - [x] **Step 6: `project.yml`** — name `DrumCircle`; `options.bundleIdPrefix: com.yourname` (owner replaces);
   `deploymentTarget.iOS: "18.0"`; settings `SWIFT_VERSION: 6.0`, `SWIFT_STRICT_CONCURRENCY: complete`,
-  `TARGETED_DEVICE_FAMILY: "1,2"`; local package `DrumCore` at `Packages/DrumCore`; target `DrumCircle`
+  `TARGETED_DEVICE_FAMILY: "2"`; local package `DrumCore` at `Packages/DrumCore`; target `DrumCircle`
   (application, sources `App`, deps DrumCore + DrumAudio, Info.plist keys: `UIBackgroundModes: [audio]`,
-  `UILaunchScreen: {}`, iPhone orientations portrait, iPad all); `AppTests` (bundle.unit-test, host DrumCircle);
+  `UILaunchScreen: {}`, all four orientations); `AppTests` (bundle.unit-test, host DrumCircle);
   `AppUITests` (bundle.ui-testing). Scheme `DrumCircle` runs both test targets.
 - [x] **Step 7: Scripts.** `test-core.sh` passes `"$@"` to `swift test --package-path Packages/DrumCore`. With only the
   Command Line Tools installed it must also pass the Swift Testing framework search path and rpath
   (`/Library/Developer/CommandLineTools/Library/Developer/Frameworks`), or `import Testing` fails.
   `test-app.sh`: `xcodegen generate && xcodebuild test -project DrumCircle.xcodeproj -scheme DrumCircle
-  -destination "platform=iOS Simulator,name=$(cat scripts/sim-name.txt)"`. Put the newest iPhone name from
+  -destination "platform=iOS Simulator,name=$(cat scripts/sim-name.txt)"`. Put an iPad name from
   `xcrun simctl list devices available` in `sim-name.txt`. `chmod +x scripts/*.sh`.
 - [ ] **Step 8: Write the failing UI smoke test**
   ```swift
-  func testFourTabsExist() {
+  func testMainAreasExist() {
       let app = XCUIApplication(); app.launch()
-      for label in ["Circle", "Boxes", "Tap pad", "Library"] {
-          XCTAssertTrue(app.tabBars.buttons[label].exists, label)
+      for label in ["Boxes", "Library", "Tap pad"] {
+          XCTAssertTrue(app.buttons[label].firstMatch.waitForExistence(timeout: 10), label)
       }
+      XCTAssertTrue(app.staticTexts["Circle"].exists)
+      XCTAssertTrue(app.staticTexts["Rings"].exists)
   }
   ```
-- [ ] **Step 9: Implement** `DrumCircleApp` showing `PhoneRoot` (a `TabView` with four placeholder tabs, SF Symbols
-  `circle.circle`, `square.grid.2x2`, `hand.tap`, `books.vertical`). Run `./scripts/test-app.sh` → PASS.
-- [ ] **Step 10: Screenshot** the app in the simulator with XcodeBuildMCP; confirm four tabs.
+- [ ] **Step 9: Implement** `DrumCircleApp` showing `PadRoot` as described under Interfaces (Tap pad symbol
+  `hand.tap`; the circle is the column shown first in a narrow window). Run `./scripts/test-app.sh` → PASS.
+- [ ] **Step 10: Screenshot** the app in the simulator with XcodeBuildMCP; confirm the sidebar, circle and inspector
+  show together in landscape.
 - [x] **Step 11: Commit** `git add -A && git commit -m "Skeleton: package, XcodeGen app, test scripts"`.
 
 ---
@@ -540,6 +545,7 @@ No code. Done when every verification command prints what's listed.
 
 **Files:**
 - Create: `Sources/DrumCore/Presets/PresetLibrary.swift`, `Sources/DrumCore/Presets/Resources/Presets.json`
+- Modify: `Package.swift` (add `resources: [.process("Presets/Resources")]` to the `DrumCore` target; deferred from Task 1)
 - Test: `Tests/DrumCoreTests/PresetLibraryTests.swift`
 
 **Interfaces:**
@@ -850,10 +856,10 @@ No code. Done when every verification command prints what's listed.
   hostTimes 10.0 and 10.5), `restartKeepsCurrentBox` (Review Focus 3: queue B, play into B, `.stop`, `.start` → first
   plan is B at beat 0 after count-in).
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement `RenderBridge`.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Implement `EngineController` + `AudioSessionManager`.** Temporary debug button on the Circle tab:
+- [ ] **Step 5: Implement `EngineController` + `AudioSessionManager`.** Temporary debug button in the Circle area:
   "Play Rock preset" (loads `PresetLibrary` Rock, `apply`, `play`).
 - [ ] **Step 6: Verify on simulator** (XcodeBuildMCP build & run): tap the button, hear the beat; screenshot. Then on
-  the iPhone: lock the screen → playback continues; play music in another app → Drum Circle interrupts it (mix off);
+  the iPad: lock the screen → playback continues; play music in another app → Drum Circle interrupts it (mix off);
   unplug/plug headphones → keeps playing.
 - [ ] **Step 7: Commit** `"Render bridge and AVAudioEngine wiring"`.
 
@@ -921,10 +927,11 @@ No code. Done when every verification command prints what's listed.
 - [ ] **Step 1: Run the design skills, in this order, and save the outcome to `docs/design/visual-system.md`:**
   1. `frontend-design` — give it spec §1, §8 (including the circle drawing rules), the mock-ups in `docs/design/mockups/`
      and the reference screenshots in `docs/design/reference/`; ask for a token system only (colours with roles,
-     type scale for iPhone and iPad, spacing, corner radii, glow/stroke rules for rings, motion rules) and a list of
+     type scale for iPad, spacing, corner radii, glow/stroke rules for rings, motion rules) and a list of
      what must *not* change (rings-inside-rings, per-voice colours, dark ground).
-  2. `mobile-app-ui-design` — ask it to review the navigation (4 tabs on iPhone, split view on iPad), thumb reach of
-     the transport row, and minimum target sizes for ring steps at 32 steps on the smallest iPhone.
+  2. `mobile-app-ui-design` — ask it to review the navigation (split view with sidebar and inspector), reach of
+     the transport row, and minimum target sizes for ring steps at 32 steps on the smallest iPad, in portrait, with
+     the sidebar closed.
   3. `ui-ux-pro-max` — run its accessibility/contrast and SwiftUI guidance against the tokens; record fixes.
   Keep the spec's hex values unless a skill finds a contrast failure; record every change with its reason.
 - [ ] **Step 2: Write the failing tests:** `everyRoleHasAColour`, `textContrastOnGroundAndPanel` (`text` and `muted`
@@ -992,7 +999,7 @@ No code. Done when every verification command prints what's listed.
   Gestures: `SpatialTapGesture` → `hitTest` → `toggleHit`; with `velocityMode`, `DragGesture` starting on a hit changes
   velocity by −0.005 per point of vertical travel (up = louder). VoiceOver: each ring is an accessibility element
   "Snare, 16 steps, hits on 5 and 13" with adjustable actions to move a cursor step and toggle.
-  `RingLaneList`: rows per mock-up; long-press menu: voice picker, Style (Shape / Dots), solo, delete; "Add ring"
+  `RingLaneList` (shown in `PadRoot`'s inspector): rows per mock-up; long-press menu: voice picker, Style (Shape / Dots), solo, delete; "Add ring"
   button (hidden at 8). Title block: song name in display type + genre/box line. **Box strip** under the circle:
   horizontal row of compact `CircleCanvas` thumbnails (52 pt) for every box, current box highlighted, queued box
   outlined; tap → `AppModel.tapBox` (defined in Task 18 — implement it here and extend it there).
@@ -1005,7 +1012,7 @@ No code. Done when every verification command prints what's listed.
   canvas, assert the accessibility value of ring "Kick" contains "hits on 1").
 - [ ] **Step 2: Run** → FAIL. **Step 3:** before building views, invoke `mobile-app-ui-design` for this screen with
   the mock-up; then implement. **Step 4: Run** → PASS.
-- [ ] **Step 5: Screenshot** with XcodeBuildMCP on the smallest and largest iPhone simulators; compare with the
+- [ ] **Step 5: Screenshot** with XcodeBuildMCP on the smallest and largest iPad simulators, portrait and landscape; compare with the
   mock-up; run the `ui-ux-pro-max` checklist; fix findings.
 - [ ] **Step 6: Device check:** at 32 steps, every step can be hit with a finger; playhead looks in time with the sound.
 - [ ] **Step 7: Commit** `"Circle editor screen"`.
@@ -1020,7 +1027,7 @@ No code. Done when every verification command prints what's listed.
 - Consumes: Task 7 ops, `EngineController.queue/setMode`, `PlaybackPosition.queuedBoxID` (for the *next* border).
 - Produces: `AppModel` gains `playMode: PlayMode`; `func tapBox(_ id: UUID)` (created in Task 17) — when stopped:
   select it; when playing: `engine.queue(boxID:)`.
-- UI (mock-up "Boxes and chain"): 2-column `LazyVGrid` of `BoxCard`s (mini circle = `CircleCanvas` in compact mode,
+- UI (mock-up "Boxes and chain"; lives in the sidebar, so it must fit 320 pt wide): 2-column `LazyVGrid` of `BoxCard`s (mini circle = `CircleCanvas` in compact mode,
   name, "7/8, 96 BPM", state line "Playing · bar 3 of 4"/"Next, at bar end"); context menu: duplicate, rename, set BPM
   override, tint colour (8 swatches + none), delete (confirmation). "+" card adds a box. Jam / Chain segmented control. `ChainStrip`: pills "A×4",
   drag to reorder, tap to edit repeats (stepper 1–16), "+" opens a box picker. `TempoTrainerCard`: on/off, step BPM,
@@ -1047,7 +1054,7 @@ No code. Done when every verification command prints what's listed.
   var midiDestinationIDs: [Int32] = []; var linkEnabled = false }` stored in `UserDefaults` as JSON.
 - Autosave: every `edit` restarts a 1.0 s debounce `Task`; on fire, `updatedAt = .now`, `store.save`. Also save on
   `scenePhase == .background`. Last opened song id in `UserDefaults`; first launch opens a copy of "Rock".
-- UI: Library list sections Presets / My songs (swipe: delete, duplicate; tap: open; context: rename) / Kits
+- UI (in the sidebar): Library list sections Presets / My songs (swipe: delete, duplicate; tap: open; context: rename) / Kits
   (Synth + imported; "Import folder…" → `.fileImporter(allowedContentTypes: [.folder])`, show `ImportReport`
   warnings) / Settings (latency slider, mix-with-others toggle, MIDI section placeholder until Task 24).
   Unreadable songs show a warning row "Can't open ‹file›" with Delete.
@@ -1092,7 +1099,7 @@ No code. Done when every verification command prints what's listed.
   seconds) → `heardBeat` → bar-relative beat (subtract `barStartBeat`; if negative, it belongs to the previous bar →
   add `barLength`) → `TapRecorder.hit` → `song.upsertHit`. A new pass begins at every bar line while recording
   (watch `position.barStartBeat` change) → `TapSession.beginPass(snapshot:)`. "Undo last pass" restores the snapshot.
-- UI (mock-up "Tap pad", but the snap control is **Off / Ring grid**): voice chips, enlarged single ring with snapped
+- UI (a large sheet from the toolbar; mock-up "Tap pad", but the snap control is **Off / Ring grid**): voice chips, enlarged single ring with snapped
   dots + dashed raw-tap marks, snap control, pad (large `Rectangle` with a `DragGesture(minimumDistance: 0)` reading the
   touch location for `padY`; use a `UIViewRepresentable` with `touchesBegan` to get `UITouch.timestamp` precisely),
   Record toggle (starts playback if stopped, honouring count-in), Undo.
@@ -1125,7 +1132,7 @@ No code. Done when every verification command prints what's listed.
       s.beginPass(snapshot: before); #expect(s.undoLastPass() == before); #expect(s.undoLastPass() == nil)
   }
   ```
-  UI test `testTapPadRecords`: blank song, Tap pad tab, select Snare, Record, tap pad 4 times over ~2 s, stop →
+  UI test `testTapPadRecords`: blank song, open Tap pad, select Snare, Record, tap pad 4 times over ~2 s, stop →
   Snare ring's accessibility value is not "no hits".
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** (invoke `mobile-app-ui-design` first). **Step 4: Run** → PASS.
 - [ ] **Step 5: Device calibration check:** with wired headphones tap along to a 4-on-the-floor kick at 100 BPM with
@@ -1134,26 +1141,24 @@ No code. Done when every verification command prints what's listed.
   difference in Settings help text.
 - [ ] **Step 6: Screenshot + `ui-ux-pro-max` checklist. Commit** `"Tap pad with latency-aware recording"`.
 
-### Task 21: iPad layout and accessibility pass
+### Task 21: Window sizes and accessibility pass
 
 **Files:**
-- Create: `App/Features/Root/PadRoot.swift`
-- Modify: `App/DrumCircleApp.swift` (choose `PadRoot` when `horizontalSizeClass == .regular`), screens as needed
-- Test: `AppUITests/SmokeTests.swift` (add `testPadSplitViewOnIPad`, run on an iPad simulator)
+- Modify: `App/Features/Root/PadRoot.swift`, screens as needed
+- Test: `AppUITests/SmokeTests.swift` (add `testAreasSurviveRotation`)
 
 **Interfaces:**
-- Consumes: all screens from Tasks 17–20 (reused, not duplicated).
-- Produces: `PadRoot` = `NavigationSplitView(columnVisibility:)`: sidebar (Library sections + Boxes grid in one
-  column), detail = `CircleScreen` with the circle sized to the shorter side minus the inspector, `.inspector` =
-  `RingLaneList` + Feel controls; Tap pad opens as a sheet from the toolbar.
-- [ ] **Step 1: Write the failing UI test** — on iPad simulator, sidebar shows "Presets" and the circle's
-  accessibility element exists simultaneously. Add an iPad name to `scripts/sim-name-ipad.txt` and a second
-  `xcodebuild test` line in `test-app.sh`.
+- Consumes: `PadRoot` (Task 1) with the screens from Tasks 17–20 in place.
+- Produces: a layout that holds in portrait, landscape and narrow iPadOS windows: the circle is sized to the space the
+  open columns leave; in portrait the sidebar overlays; in a narrow window the circle stays in front and the sidebar,
+  ring lanes and Tap pad are each one tap away.
+- [ ] **Step 1: Write the failing UI test** — in landscape, "Presets" in the sidebar, the circle's accessibility
+  element and a ring lane exist simultaneously; after rotating to portrait the circle and transport row are hittable.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [ ] **Step 5: Accessibility pass** (all screens): Dynamic Type up to AX3 doesn't truncate controls; VoiceOver can
   toggle hits via ring adjustable actions, start/stop, queue a box; Reduce Motion stops the playhead halo pulse; contrast
   verified by `ui-ux-pro-max`. Fix findings.
-- [ ] **Step 6: Screenshots** on iPad (portrait + landscape). **Commit** `"iPad split view and accessibility"`.
+- [ ] **Step 6: Screenshots** in portrait, landscape and a narrow window. **Commit** `"Window sizes and accessibility"`.
 
 ---
 
@@ -1265,8 +1270,8 @@ No code. Done when every verification command prints what's listed.
   ```
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** `MIDIScheduling`, then `MIDIOut` + Settings UI (toggle,
   destination list, "Network session" toggle, "Bluetooth MIDI…" button). **Step 4: Run** → PASS.
-- [ ] **Step 5: Device check:** Mac → Audio MIDI Setup → MIDI Network Setup → connect to the iPhone session; open a
-  drum instrument in GarageBand/Logic; play Rock on the phone → Mac plays in time. Optionally watch with the free
+- [ ] **Step 5: Device check:** Mac → Audio MIDI Setup → MIDI Network Setup → connect to the iPad session; open a
+  drum instrument in GarageBand/Logic; play Rock on the iPad → Mac plays in time. Optionally watch with the free
   "MIDI Monitor" app. **Commit** `"Live MIDI out"`.
 
 ### Task 25 (optional): Ableton Link
@@ -1314,5 +1319,5 @@ No new code unless a check fails (then fix test-first, in the owning task's file
 - [ ] Export WAV + M4A + MIDI of the same chain; all three line up in a DAW.
 - [ ] MIDI out drives a Mac instrument in time; Bluetooth MIDI to any BLE device if available.
 - [ ] Kill the app mid-edit → relaunch → the last edit (older than 1 s) is there.
-- [ ] iPad: split view in both orientations; VoiceOver can build a simple beat.
+- [ ] Split view in both orientations and in a narrow window; VoiceOver can build a simple beat.
 - [ ] `./scripts/test-core.sh` and `./scripts/test-app.sh` green; no warnings. Commit `"v1 acceptance"` and tag `v1.0`.

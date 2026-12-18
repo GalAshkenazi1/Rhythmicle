@@ -4,7 +4,7 @@ import SwiftUI
 struct DrumCircleApp: App {
     var body: some Scene {
         WindowGroup {
-            PhoneRoot()
+            PadRoot()
         }
     }
 }

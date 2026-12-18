@@ -1,6 +1,6 @@
 # Drum Circle: instructions for Claude Code
 
-A personal iPhone/iPad drum-loop app that draws every drum voice as a ring (shapes for kick and snare, dots for
+A personal iPad drum-loop app that draws every drum voice as a ring (shapes for kick and snare, dots for
 hi-hats), with polyrhythms, multi-bar "boxes" switched live at the bar line, a tap pad, presets, export and MIDI out.
 The owner is a drummer building this for himself, not for the App Store.
 
@@ -20,9 +20,10 @@ The owner is a drummer building this for himself, not for the App Store.
 - Start of every session: run `git log --oneline | head -20`, find the first unticked task in the plan and confirm
   it with the owner in one line before starting.
 - Stay inside the session the owner asked for (META_PLAN). At its checkpoint: stop, summarise what was built, list
-  anything the owner must check on his iPhone, and wait.
+  anything the owner must check on his iPad, and wait.
 
 ## Rules that matter here
+- iPad only in v1 (the owner's iPad runs iPadOS 26). Xcode 26.3 is the newest this Intel Mac runs.
 - Never hand-edit `*.xcodeproj`: change `project.yml` and run `xcodegen generate`.
 - Pure logic goes in `Packages/DrumCore` and is tested with `./scripts/test-core.sh` (macOS, no simulator).
 - The audio render path never allocates, locks, logs, awaits or touches `@MainActor` state (plan "Global Constraints").

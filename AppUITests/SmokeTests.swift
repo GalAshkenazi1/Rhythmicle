@@ -2,10 +2,12 @@ import XCTest
 
 final class SmokeTests: XCTestCase {
     @MainActor
-    func testFourTabsExist() {
+    func testMainAreasExist() {
         let app = XCUIApplication(); app.launch()
-        for label in ["Circle", "Boxes", "Tap pad", "Library"] {
-            XCTAssertTrue(app.tabBars.buttons[label].exists, label)
+        for label in ["Boxes", "Library", "Tap pad"] {
+            XCTAssertTrue(app.buttons[label].firstMatch.waitForExistence(timeout: 10), label)
         }
+        XCTAssertTrue(app.staticTexts["Circle"].exists)
+        XCTAssertTrue(app.staticTexts["Rings"].exists)
     }
 }

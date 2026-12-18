@@ -5,7 +5,7 @@ Working name "Drum Circle" / code name `DrumCircle` (rename freely).
 
 ## 1. Intent
 
-A personal iPhone/iPad app for designing drum loops on a **circular display**: every drum voice is a ring around a
+A personal iPad app for designing drum loops on a **circular display**: every drum voice is a ring around a
 shared centre, its hits are points on the ring, joined into a polygon for kick/snare-type voices and drawn as dots
 for hi-hats (as in the @chaostheory.mp4 videos: "Rumba clave", "Breakbeat", "Seven drum beats, seven shapes"). A playhead sweeps clockwise from 12 o'clock.
 
@@ -27,7 +27,7 @@ Goals
 Non-goals (v1)
 - Rings with different loop lengths that drift (polymeter) — every ring in a box spans the same bar.
 - Mic / e-kit accuracy scoring, MIDI *input* from an e-kit.
-- Android, Mac, Apple Watch, cloud sync, sharing between users.
+- iPhone layout (see §3), Android, Mac, Apple Watch, cloud sync, sharing between users.
 - Effects (reverb, EQ), per-ring panning, sample editing.
 
 Anti-goals (would be a failure even if it "works")
@@ -37,7 +37,9 @@ Anti-goals (would be a failure even if it "works")
 
 ## 3. Constraints
 
-- Platform: iOS / iPadOS **18.0+** (gives `@Observable`, Swift 6 `Synchronization.Atomic`), universal app.
+- Platform: iOS / iPadOS **18.0+** (gives `@Observable`, Swift 6 `Synchronization.Atomic`). **iPad only in v1**: the owner's
+  iPad runs iPadOS 26, which Xcode 26.3 (the newest for his Intel Mac) supports; his iPhone runs iOS 27, which needs
+  Xcode 27. An iPhone layout is a later option, so nothing outside the screens may assume an iPad.
 - Language: **Swift 6** language mode, strict concurrency. UI in **SwiftUI**. Audio on **AVAudioEngine** with an
   `AVAudioSourceNode` render callback; MIDI via **CoreMIDI** (`MIDISendEventList`).
 - No third-party runtime dependencies, except Ableton **LinkKit** in the optional last phase.
@@ -128,22 +130,25 @@ Circle drawing rules (from the video):
   glow in the centre pulses on kicks. All motion stops under Reduce Motion (static highlight instead).
 - Background: radial gradient from the box tint at the centre to the ground colour at the edges.
 
-iPhone: `TabView` with four tabs. iPad: `NavigationSplitView` — sidebar (Library + Boxes), centre circle (larger),
-trailing inspector (ring lanes). Touch targets ≥ 44 pt everywhere.
+iPad layout: `NavigationSplitView` — sidebar with a **Boxes / Library** switch at the top, the circle large in the
+centre with the title above it and the box strip and transport row below it, and a trailing inspector with the ring
+lanes. The Tap pad opens from the toolbar as a large sheet. All orientations; in a narrow window the sidebar and
+inspector collapse and the circle stays in front. Touch targets ≥ 44 pt everywhere.
+The mock-ups are drawn phone-sized: follow their look and components, not their tab bar or single-column layout.
 
 1. **Circle** (editor): song/box title (big display name + genre subtitle), kit + save buttons; concentric rings (outermost = first ring) with step dots,
-   hit dots, polygons and the playhead; ring lanes below (colour, name, hit count, − steps +, mute; tap = select,
+   hit dots, polygons and the playhead; ring lanes in the inspector (colour, name, hit count, − steps +, mute; tap = select,
    long-press = voice picker / solo / delete; "Add ring"); transport row (play/stop, BPM, meter, Feel sheet with
    swing + humanize), and a **box strip**: a row of mini-circle thumbnails of the song's boxes (as along the bottom
    of the video) — tap one to queue it while playing, or select it while stopped. Tap a step on a ring = toggle hit. **Velocity mode** toggle: drag up/down on a hit to change
    velocity.
-2. **Boxes**: 2-column grid of box cards (mini circle, name, meter, BPM; borders show *playing* / *next*), add /
+2. **Boxes** (sidebar): 2-column grid of box cards (mini circle, name, meter, BPM; borders show *playing* / *next*), add /
    duplicate / delete box, chain strip (pills "A×4", reorder by drag, + to add), Jam/Chain mode switch, tempo
    trainer card, count-in setting.
-3. **Tap pad**: voice chips to pick the ring, the selected ring large with snapped dots and dashed marks for raw
+3. **Tap pad** (sheet): voice chips to pick the ring, the selected ring large with snapped dots and dashed marks for raw
    taps, **Snap: Off / Ring grid** control, large pad — tap height sets velocity (top loud, bottom soft), Record
    toggle (recording overdubs pass by pass while the loop plays), Undo last pass.
-4. **Library**: Presets (read-only; opening one creates a new editable song), My songs (rename, duplicate, delete),
+4. **Library** (sidebar): Presets (read-only; opening one creates a new editable song), My songs (rename, duplicate, delete),
    Kits (Synth + imported), Settings (latency offset, mix with others, MIDI out, Link when available).
 
 Saving: autosave 1 s after the last edit, plus explicit "Save as…". Files are JSON (one per song).
@@ -169,7 +174,7 @@ Installed in Claude Code before UI work (plan Task 0):
   "Visual system" task (rings-inside-rings, shape/dots styles, per-voice colour and the drawing rules above stay); web-oriented, so it's asked for tokens and principles, not code.
 - **UI/UX Pro Max** (nextlevelbuilder): SwiftUI-aware rules — palettes, type pairing, accessibility and contrast
   checks; run at the end of each screen task as a review checklist.
-- **mobile-app-ui-design** (ceorkm): mobile navigation, touch targets, iPhone ↔ iPad patterns; consulted at the start
+- **mobile-app-ui-design** (ceorkm): mobile navigation, touch targets, iPad patterns; consulted at the start
   of each screen task.
 
 ## 11. Presets (v1)
