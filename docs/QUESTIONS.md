@@ -9,18 +9,33 @@ Last updated: 18 December 2026
 
 | # | Question | Blocking progress? | Needed by |
 |---|---|---|---|
-| 14 | Unlock the iPad and trust the app | **Yes, for running on the iPad.** Not for building | Task 13 |
+| 14 | Trust the app on the iPad | **Yes, for running on the iPad.** Not for building | Task 13 |
+| 16 | How do the drum sounds sound? | No | Any time |
 | 12 | GarageBand or Logic? | No | Task 21a |
 | 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
 
-### 14. Unlock the iPad and trust the app
+### 14. Trust the app on the iPad
 **Blocking progress?** Yes, for running on the iPad (Task 13). Building carries on.
 
-The app is built and signed for your iPad, but the iPad locked itself and disconnected before it could be installed.
+Rythmicle is installed on your iPad, but iPadOS won't open it until you trust it. Only you can do this:
 
-1. Plug in the iPad, unlock it, and tell Claude Code. It then installs the app.
-2. If the iPad refuses to open it: Settings → General → VPN & Device Management → your Apple ID → Trust.
-3. To avoid this next time: Settings → Display & Brightness → Auto-Lock → Never, while we're testing.
+1. On the iPad: Settings → General → VPN & Device Management → your Apple ID → Trust. It needs internet.
+2. Open Rythmicle. For now it only shows placeholder text.
+3. So the iPad doesn't disconnect while we're testing: Settings → Display & Brightness → Auto-Lock → Never.
+
+**Your answer:**
+
+### 16. How do the drum sounds sound?
+**Blocking progress?** No.
+
+These are the app's own drums, made by code. In Finder, open the folder `listen/synth-kit` inside the project and press
+space on a file to play it. `all-voices.wav` plays them all in this order: kick, snare, rim, clap, closed hat, open hat,
+pedal hat, low, mid and high tom, ride, crash, cowbell, clave, shaker, click.
+
+Tell me which ones sound wrong, and whether any are too loud or too quiet compared with the rest. The kick and toms are
+currently much louder than the hats.
+
+**Default:** keep the sounds. I'd judge the balance once you've heard them inside a beat.
 
 **Your answer:**
 
