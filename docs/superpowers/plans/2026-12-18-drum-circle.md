@@ -985,10 +985,13 @@ No code. Done when every verification command prints what's listed.
   8) tom + (low|lo|floor|ft) → tomLow 9) tom + (hi|high) → tomHigh 10) tom → tomMid 11) ride → ride
   12) crash|cymbal|cym → crash 13) cowbell|bell|cb → cowbell 14) clave|claves → clave 15) shaker|maraca|maracas|shk
   → shaker 16) click|metro|block → click. Only `wav aif aiff caf m4a mp3` are considered.
+  As built, after a look at real sample names: also op + hat → openHat, pdl + hat and phh → pedalHat, openhat, closedhat,
+  pedalhat, rimshot, bassdrum and "bass drum" → kick, and plurals. A name that gives no role falls back to the nearest
+  folder's name. Files with loop or break in their name or a subfolder's are not used.
 - Conversion: `AVAudioFile` read → `AVAudioConverter` to mono Float32 at `sampleRate` (average channels) → trim to
   4 s (warning "‹file› trimmed to 4 s") → warn "‹file› is silent" if peak < 0.001 (skip it). Copy converted audio as
   CAF into `kitsDirectory/<slug>/<role>.caf` and write `kit.json` (`{"id","name","roles":{role: file}}`).
-- [ ] **Step 1: Write the failing tests:** `roleTable` with cases `"Kick_01.wav"→kick`, `"OH Open Hat.wav"→openHat`,
+- [x] **Step 1: Write the failing tests:** `roleTable` with cases `"Kick_01.wav"→kick`, `"OH Open Hat.wav"→openHat`,
   `"HH closed.aif"→closedHat`, `"SD-Ghost.wav"→snare`, `"Floor Tom.wav"→tomLow`, `"Hi Tom 2.wav"→tomHigh`,
   `"Cowbell.wav"→cowbell`, `"Kick01.wav"→kick`, `"snare2.wav"→snare`, `"HH1.wav"→closedHat`, `"bdrum.wav"→nil` (whole-token matching: "bdrum" is not "bd"), `"notes.txt"→nil`;
   `importConvertsAndTrims` (Review Focus 5: write a stereo 96 kHz 24-bit 10 s sine `kick.wav` with `AVAudioFile` in
@@ -996,9 +999,9 @@ No code. Done when every verification command prints what's listed.
   `unmatchedFilesAreReported`; `loadAllFindsImportedKit`.
 - Missing roles stay missing in the imported `Kit`; `ResolvedKit` (Task 10) fills them. An unknown `song.kitID` plays the
   Synth kit.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS. Then try it on real files: copies of a few
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS. Then try it on real files: copies of a few
   one-shots from the owner's sample folder (read-only, never committed; see `docs/QUESTIONS.md`).
-- [ ] **Step 5: Commit** `"Kit import from folders"`.
+- [x] **Step 5: Commit** `"Kit import from folders"`.
 
 ---
 

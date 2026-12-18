@@ -5,6 +5,8 @@ import Foundation
 /// The built-in drum kit, computed from sines, square waves and seeded noise, so it needs no sample files and is
 /// identical at every launch. Takes a while to build: never call it on the audio thread.
 public enum SynthKit {
+    static let id = "synth"
+
     public static func make(sampleRate: Double) -> Kit {
         precondition(sampleRate > 0)
         let synth = Synth(sampleRate: sampleRate)
@@ -14,7 +16,7 @@ public enum SynthKit {
             let signal = signal(for: role, synth: synth, hatMetal: hatMetal)
             return (role, SampleBuffer(frames: finished(signal), sampleRate: sampleRate))
         })
-        return Kit(id: "synth", name: "Synth", samples: samples)
+        return Kit(id: id, name: "Synth", samples: samples)
     }
 
     private static let hatOscillators = [205.3, 304.4, 369.6, 522.7, 540, 800]

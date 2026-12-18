@@ -1,0 +1,384 @@
+import AVFoundation
+import DrumCore
+import Foundation
+import Testing
+@testable import DrumAudio
+
+/// A folder to import from and an empty kits folder, removed when the test ends.
+private final class Folders {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("kit-import-\(UUID().uuidString)")
+    var source: URL { root.appendingPathComponent("source") }
+    var kits: URL { root.appendingPathComponent("kits") }
+
+    init() throws {
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    /// Makes the folders in `path` too.
+    func url(_ path: String) throws -> URL {
+        let url = source.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return url
+    }
+
+    func data(_ path: String, _ data: Data = Data()) throws { try data.write(to: url(path)) }
+
+    /// A 24-bit file in the format its extension names, AAC for m4a. `signal` gets the channel and the frame.
+    func audio(_ path: String, rate: Double = 48_000, channels: Int = 1, frames: Int = 4_800,
+               floats: Bool = false, _ signal: (Int, Int) -> Float = { _, _ in 0.5 }) throws {
+        var settings: [String: Any] = [AVSampleRateKey: rate, AVNumberOfChannelsKey: channels]
+        if path.hasSuffix("m4a") {
+            settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
+        } else {
+            settings[AVFormatIDKey] = kAudioFormatLinearPCM
+            settings[AVLinearPCMBitDepthKey] = floats ? 32 : 24
+            settings[AVLinearPCMIsFloatKey] = floats
+            settings[AVLinearPCMIsBigEndianKey] = path.hasSuffix("aif")
+        }
+        let file = try AVAudioFile(forWriting: url(path), settings: settings)
+        let count = AVAudioFrameCount(frames)
+        guard count > 0 else { return }
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count))
+        buffer.frameLength = count
+        for channel in 0..<channels {
+            for i in 0..<frames { buffer.floatChannelData![channel][i] = signal(channel, i) }
+        }
+        try file.write(from: buffer)
+    }
+
+    func run(name: String = "My kit", sampleRate: Double = 48_000) throws -> ImportReport {
+        try KitImporter.importKit(from: source, name: name, into: kits, sampleRate: sampleRate)
+    }
+
+    /// Everything in the kits folder, hidden files too.
+    func kitFolders() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: kits.path)) ?? []).sorted()
+    }
+
+    /// Path, contents and modification date of everything in the source folder.
+    func snapshot() throws -> [String: [AnyHashable]] {
+        var result: [String: [AnyHashable]] = [:]
+        for path in try FileManager.default.subpathsOfDirectory(atPath: source.path) {
+            let file = source.appendingPathComponent(path)
+            let date = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+            result[path] = [date, try? Data(contentsOf: file)]
+        }
+        return result
+    }
+}
+
+private func sine(_ frequency: Double, rate: Double, level: Double = 0.5) -> (Int, Int) -> Float {
+    { _, i in Float(level * sin(2 * .pi * frequency * Double(i) / rate)) }
+}
+
+private func peak(_ frames: some Sequence<Float>) -> Float { frames.reduce(0) { max($0, abs($1)) } }
+
+// MARK: - Roles
+
+@Test(arguments: [
+    ("Kick_01.wav", .kick), ("OH Open Hat.wav", .openHat), ("HH closed.aif", .closedHat), ("SD-Ghost.wav", .snare),
+    ("Floor Tom.wav", .tomLow), ("Hi Tom 2.wav", .tomHigh), ("Cowbell.wav", .cowbell), ("Kick01.wav", .kick),
+    ("snare2.wav", .snare), ("HH1.wav", .closedHat), ("bdrum.wav", nil), ("notes.txt", nil),
+    // One for each remaining rule.
+    ("OHH.wav", .openHat), ("Foot Hat.wav", .pedalHat), ("PHH 2.wav", .pedalHat), ("Side Stick.wav", .rim),
+    ("CP 3.wav", .clap), ("Tom.wav", .tomMid), ("Ride Bell.wav", .ride), ("CYM_4.WAV", .crash), ("Claves.caf", .clave),
+    ("shk.m4a", .shaker), ("Wood Block.mp3", .click), ("Kick", nil), ("Kick.flac", nil),
+    // The shapes of names found in real sample packs.
+    ("160_ACME_HAT_3_OP.wav", .openHat), ("160_ACME_HAT_3_PDL.wav", .pedalHat), ("160_ACME_HAT_3_CL.wav", .closedHat),
+    ("ACME_HiHat_1_(L+R).wav", .closedHat), ("ACME_Claps_2.wav", .clap), ("Bassdrum 4.wav", .kick),
+    ("Bass Drum 4.wav", .kick), ("Drum and Bass Snare.wav", .snare), ("ACME_OpenHat.wav", .openHat),
+    ("ACME_ClosedHat.wav", .closedHat), ("ACME_Rimshot.wav", .rim), ("160_ACME_PERC_RIDE_2.wav", .ride),
+    ("ACME - 160 Kick 2.wav", .kick), ("160_ACME_TOPS_NIGHT.wav", nil), ("Bass 1.wav", nil), ("OP 1.wav", nil),
+    // Loops are no use as one drum hit.
+    ("Kick Loop.wav", nil), ("loops_hat.wav", nil), ("Snare Break 2.wav", nil), ("Breaks01 Ride.wav", nil),
+] as [(String, VoiceRole?)])
+func roleTable(name: String, role: VoiceRole?) {
+    #expect(KitImporter.role(forFilename: name) == role)
+}
+
+@Test func foldersGiveTheRoleWhenTheFilenameDoesNot() throws {
+    let f = try Folders()
+    try f.audio("KICKS/Punchy.wav")
+    try f.audio("KICKS/Hat 1.wav")
+    try f.audio("Snares/Dry/Tight/One.wav")
+    try f.audio("PERC/Thing.wav")
+    let report = try f.run()
+    #expect(report.matched
+        == [.kick: "KICKS/Punchy.wav", .closedHat: "KICKS/Hat 1.wav", .snare: "Snares/Dry/Tight/One.wav"])
+    #expect(report.unmatched == ["PERC/Thing.wav"])
+    #expect(report.warnings == [])
+}
+
+@Test func aFilenameMatchBeatsAFolderMatch() throws {
+    let f = try Folders()
+    try f.audio("Click/Aardvark.wav")
+    try f.audio("Click/Click 1.wav")
+    let report = try f.run()
+    #expect(report.matched == [.click: "Click/Click 1.wav"])
+    #expect(report.unmatched == ["Click/Aardvark.wav"])
+}
+
+@Test func loopsHiddenFilesAndVeryDeepFoldersAreNotUsed() throws {
+    let f = try Folders()
+    try f.audio("Kick.wav")
+    try f.audio("LOOPS/Hats/Hat 1.wav")
+    try f.audio("Snare loop.wav")
+    try f.audio(".Snare.wav")
+    try f.audio(".hidden/Ride.wav")
+    try f.audio("1/2/3/4/Crash.wav")
+    try f.audio("1/2/3/4/5/Clap.wav")
+    try f.data("notes.txt")
+    let report = try f.run()
+    #expect(report.matched == [.kick: "Kick.wav", .crash: "1/2/3/4/Crash.wav"])
+    #expect(report.unmatched == ["LOOPS/Hats/Hat 1.wav", "Snare loop.wav"])
+}
+
+@Test func theChosenFoldersNameCountsForRolesButNotForLoops() throws {
+    let f = try Folders()
+    try f.audio("Break Kicks/One.wav")
+    let folder = f.source.appendingPathComponent("Break Kicks")
+    let report = try KitImporter.importKit(from: folder, name: "K", into: f.kits, sampleRate: 48_000)
+    #expect(report.matched == [.kick: "One.wav"])
+}
+
+// MARK: - Choosing
+
+@Test func unmatchedFilesAreReported() throws {
+    let f = try Folders()
+    for name in ["kick 3.wav", "Vocal.wav", "Kick 10.wav", "Kick 2.wav"] { try f.audio(name) }
+    let report = try f.run()
+    // Finder's order: 2, 3, 10.
+    #expect(report.matched == [.kick: "Kick 2.wav"])
+    #expect(report.unmatched == ["kick 3.wav", "Kick 10.wav", "Vocal.wav"])
+}
+
+@Test func importWarnsOnSilentFile() throws {
+    let f = try Folders()
+    try f.audio("Kick 1.wav") { _, _ in 0.0009 }
+    try f.audio("Kick 2.wav")
+    try f.audio("Snare.wav") { _, _ in 0 }
+    let report = try f.run()
+    #expect(report.matched == [.kick: "Kick 2.wav"])
+    #expect(report.kit.samples.keys.sorted { $0.slot < $1.slot } == [.kick])
+    #expect(report.warnings == ["Kick 1.wav is silent, so it was skipped", "Snare.wav is silent, so it was skipped"])
+}
+
+@Test func badFilesAreSkippedWithAWarning() throws {
+    let f = try Folders()
+    try f.data("Kick 1.wav")
+    try f.data("Kick 2.wav", Data("this is not audio".utf8))
+    try f.audio("Kick 3.wav", frames: 0)
+    try f.audio("Kick 4.wav", floats: true) { _, i in i == 7 ? .nan : 0.5 }
+    try f.audio("Kick 5.wav")
+    try f.audio("Snare 1.wav")
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: f.url("Snare 1.wav").path)
+    let report = try f.run()
+    #expect(report.matched == [.kick: "Kick 5.wav"])
+    #expect(report.warnings == [
+        "Kick 1.wav could not be read, so it was skipped", "Kick 2.wav could not be read, so it was skipped",
+        "Kick 3.wav is empty, so it was skipped", "Kick 4.wav is damaged, so it was skipped",
+        "Snare 1.wav could not be read, so it was skipped",
+    ])
+}
+
+// MARK: - Saving
+
+@Test func theSourceFolderIsNotChanged() throws {
+    let f = try Folders()
+    try f.audio("Kick.wav", rate: 44_100, channels: 2)
+    try f.audio("Sub/Snare.wav") { _, _ in 0 }
+    try f.data("Hat.wav")
+    let before = try f.snapshot()
+    _ = try f.run()
+    #expect(try f.snapshot() == before)
+}
+
+@Test func importWithNothingUsableThrowsAndLeavesNothing() throws {
+    let f = try Folders()
+    try f.audio("Vocal.wav")
+    try f.audio("Kick.wav") { _, _ in 0 }
+    let error = #expect(throws: KitImportError.self) { try f.run() }
+    let text = try #require(error?.errorDescription)
+    #expect(text.contains("“source”"))
+    #expect(text.contains("Kick.wav is silent"))
+    #expect(f.kitFolders() == [])
+
+    let missing = f.root.appendingPathComponent("missing")
+    #expect(throws: KitImportError.folderUnreadable("missing")) {
+        try KitImporter.importKit(from: missing, name: "K", into: f.kits, sampleRate: 48_000)
+    }
+}
+
+@Test func aFailedSaveLeavesNothing() throws {
+    let f = try Folders()
+    try f.audio("Kick.wav")
+    try FileManager.default.createDirectory(at: f.kits, withIntermediateDirectories: true)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: f.kits.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: f.kits.path) }
+    #expect(throws: (any Error).self) { try f.run() }
+    #expect(f.kitFolders() == [])
+}
+
+@Test func aSaveThatFailsHalfwayLeavesNothing() throws {
+    let f = try Folders()
+    let good = SampleBuffer(frames: [0.5], sampleRate: 48_000)
+    let unwritable = SampleBuffer(frames: [], sampleRate: 48_000)
+    #expect(throws: (any Error).self) {
+        try KitImporter.save([.kick: good, .snare: unwritable], name: "K", in: f.kits)
+    }
+    #expect(FileManager.default.fileExists(atPath: f.kits.path))
+    #expect(f.kitFolders() == [])
+}
+
+@Test func sameNameTwiceGivesTwoKits() throws {
+    let f = try Folders()
+    try f.audio("Kick.wav")
+    let first = try f.run(name: "Dry Kit!").kit, second = try f.run(name: "dry kit").kit
+    #expect([first.id, second.id] == ["dry-kit", "dry-kit-2"])
+    #expect([first.name, second.name] == ["Dry Kit!", "dry kit"])
+    #expect(f.kitFolders() == ["dry-kit", "dry-kit-2"])
+    #expect(KitLoader.loadAll(from: f.kits, sampleRate: 48_000).map(\.id) == ["dry-kit-2", "dry-kit"])
+}
+
+@Test(arguments: [("Synth", "synth-2"), ("../Été / 90s", "ete-90s"), ("🥁", "kit"), ("  ", "source")])
+func kitIDsAreSafeFolderNames(name: String, id: String) throws {
+    let f = try Folders()
+    try f.audio("Kick.wav")
+    #expect(try f.run(name: name).kit.id == id)
+    #expect(f.kitFolders() == [id])
+}
+
+@Test func theKitIsSavedAsDescribed() throws {
+    let f = try Folders()
+    try f.audio("Kick.wav")
+    try f.audio("OH Open Hat.wav")
+    _ = try f.run()
+    let folder = f.kits.appendingPathComponent("my-kit")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        == ["kick.caf", "kit.json", "openHat.caf"])
+    let json = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("kit.json")))
+    #expect(json as? NSDictionary
+        == ["id": "my-kit", "name": "My kit", "roles": ["kick": "kick.caf", "openHat": "openHat.caf"]])
+}
+
+// MARK: - Conversion
+
+@Test func importConvertsAndTrims() throws {
+    let f = try Folders()
+    try f.audio("kick.wav", rate: 96_000, channels: 2, frames: 960_000, sine(1_000, rate: 96_000))
+    let report = try f.run()
+    let kick = try #require(report.kit.samples[.kick])
+    #expect(kick.sampleRate == 48_000)
+    #expect(kick.frames.count == 4 * 48_000)
+    #expect(report.warnings == ["kick.wav trimmed to 4 s"])
+    // Still the same sine, at the same place, up to the fade.
+    let worst = (200..<190_000).map { abs(kick.frames[$0] - sine(1_000, rate: 48_000)(0, $0)) }.max()!
+    #expect(worst < 0.001)
+    #expect(kick.frames.last == 0)
+    #expect(peak(kick.frames.suffix(24)) < 0.02)
+    let saved = try AVAudioFile(forReading: f.kits.appendingPathComponent("my-kit/kick.caf"))
+    #expect(saved.length == 192_000)
+    #expect(saved.fileFormat.channelCount == 1)
+    #expect(saved.fileFormat.sampleRate == 48_000)
+}
+
+@Test func aFileOfExactlyFourSecondsIsLeftAlone() throws {
+    let f = try Folders()
+    try f.audio("kick.wav", rate: 44_100, frames: 176_400)
+    try f.audio("snare.wav", frames: 192_000)
+    let report = try f.run()
+    #expect(report.warnings == [])
+    #expect(report.kit.samples[.kick]?.frames.count == 192_000)
+    #expect(report.kit.samples[.snare]?.frames.count == 192_000)
+    #expect(report.kit.samples[.snare]?.frames.last == 0.5)
+}
+
+@Test(arguments: [44_100.0, 48_000, 96_000, 22_050], [44_100.0, 48_000])
+func conversionKeepsTimeAndLength(from: Double, to: Double) throws {
+    let f = try Folders()
+    let hit = Int(from / 10), frames = Int(from / 2)
+    try f.audio("kick.wav", rate: from, frames: frames) { _, i in i == hit ? 0.9 : 0 }
+    // A drum that starts at once, at full level.
+    try f.audio("snare.wav", rate: from, frames: frames) { _, i in Float(0.8 * cos(2 * .pi * 500 * Double(i) / from)) }
+    let kit = try f.run(sampleRate: to).kit
+    let kick = try #require(kit.samples[.kick]).frames, snare = try #require(kit.samples[.snare]).frames
+    #expect(kick.count == Int(to / 2))
+    #expect(snare.count == Int(to / 2))
+    let loudest = try #require(kick.indices.max { abs(kick[$0]) < abs(kick[$1]) })
+    #expect(abs(Double(loudest) / to - 0.1) < 0.0001)
+    #expect(peak(snare.prefix(Int(to / 1_000))) > 0.7)
+    #expect(peak(snare.suffix(Int(to / 1_000))) > 0.7)
+}
+
+@Test func nothingAboveHearingFoldsBack() throws {
+    let f = try Folders()
+    // 30 kHz would come back as 18 kHz.
+    try f.audio("kick.wav", rate: 96_000, frames: 96_000) { _, i in
+        sine(1_000, rate: 96_000, level: 0.3)(0, i) + sine(30_000, rate: 96_000, level: 0.6)(0, i)
+    }
+    let kick = try #require(try f.run().kit.samples[.kick]).frames
+    let worst = (1_000..<47_000).map { abs(kick[$0] - sine(1_000, rate: 48_000, level: 0.3)(0, $0)) }.max()!
+    #expect(worst < 0.0003)
+}
+
+@Test func channelsAreAveraged() throws {
+    let f = try Folders()
+    try f.audio("kick.wav", channels: 2) { channel, _ in channel == 0 ? 0.9 : 0.5 }
+    try f.audio("snare.aif", channels: 2) { _, _ in 0.99 }
+    let kit = try f.run().kit
+    #expect(kit.samples[.kick]!.frames.allSatisfy { abs($0 - 0.7) < 0.0001 })
+    #expect(kit.samples[.snare]!.frames.allSatisfy { abs($0 - 0.99) < 0.0001 })
+}
+
+@Test func compressedFilesStartOnTime() throws {
+    let f = try Folders()
+    try f.audio("kick.m4a", rate: 44_100, frames: 22_050) { _, i in i < 4_410 ? 0 : sine(1_000, rate: 44_100)(0, i) }
+    let kick = try #require(try f.run().kit.samples[.kick]).frames
+    let onset = try #require(kick.firstIndex { abs($0) > 0.2 })
+    #expect(abs(Double(onset) / 48_000 - 0.1) < 0.001)
+}
+
+// MARK: - Loading
+
+@Test func loadAllFindsImportedKit() throws {
+    let f = try Folders()
+    try f.audio("Kick.wav", rate: 44_100, channels: 2, frames: 44_100, sine(200, rate: 44_100))
+    try f.audio("Snare.wav", frames: 300_000)
+    let imported = try f.run().kit
+    let loaded = KitLoader.loadAll(from: f.kits, sampleRate: 48_000)
+    #expect(loaded.map(\.id) == [imported.id])
+    #expect(loaded.map(\.name) == ["My kit"])
+    #expect(loaded.first?.samples == imported.samples)
+
+    let other = try #require(KitLoader.loadAll(from: f.kits, sampleRate: 44_100).first)
+    #expect(other.samples[.kick]?.sampleRate == 44_100)
+    #expect(other.samples[.kick]?.frames.count == 44_100)
+    #expect(other.samples[.snare]?.frames.count == 176_400)
+}
+
+@Test func loadAllSkipsBrokenKitsAndSortsByName() throws {
+    let f = try Folders()
+    #expect(KitLoader.loadAll(from: f.kits, sampleRate: 48_000).isEmpty)
+    try f.audio("Kick.wav")
+    try f.audio("Snare.wav")
+    for name in ["Kit 10", "Kit 2", "apple", "No json", "Bad json", "No sounds", "One sound", "Outside"] {
+        _ = try f.run(name: name)
+    }
+    let files = FileManager.default
+    func url(_ path: String) -> URL { f.kits.appendingPathComponent(path) }
+    try files.removeItem(at: url("no-json/kit.json"))
+    try Data("{".utf8).write(to: url("bad-json/kit.json"))
+    for sound in ["kick.caf", "snare.caf"] { try Data().write(to: url("no-sounds/\(sound)")) }
+    try Data().write(to: url("one-sound/kick.caf"))
+    try Data(#"{"id":"outside","name":"Outside","roles":{"kick":"../apple/kick.caf","gong":"kick.caf"}}"#.utf8)
+        .write(to: url("outside/kit.json"))
+    try files.copyItem(at: url("apple"), to: url("apple copy"))
+    try files.copyItem(at: url("apple"), to: url(".import-left-behind"))
+    try Data().write(to: url("stray.txt"))
+
+    let kits = KitLoader.loadAll(from: f.kits, sampleRate: 48_000)
+    #expect(kits.map(\.name) == ["apple", "Kit 2", "Kit 10", "One sound"])
+    #expect(kits.last?.samples.keys.map(\.rawValue) == ["snare"])
+}
