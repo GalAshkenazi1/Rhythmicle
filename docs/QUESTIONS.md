@@ -32,8 +32,11 @@ These are the app's own drums, made by code. In Finder, open the folder `listen/
 space on a file to play it. `all-voices.wav` plays them all in this order: kick, snare, rim, clap, closed hat, open hat,
 pedal hat, low, mid and high tom, ride, crash, cowbell, clave, shaker, click.
 
-Tell me which ones sound wrong, and whether any are too loud or too quiet compared with the rest. The kick and toms are
-currently much louder than the hats.
+Please listen on the iPad's speaker too, since that's what you'll use. Three things to listen for:
+
+- **Kick:** is it too weak? It's almost all deep bass, which small speakers barely play. I can add a short beater click.
+- **Cowbell and crash:** are they too loud? By measurement they stand out most.
+- **Ride:** can you tell it apart from the open hat and the crash? I can give it a clearer "ping".
 
 **Default:** keep the sounds. I'd judge the balance once you've heard them inside a beat.
 
