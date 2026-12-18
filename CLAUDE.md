@@ -1,13 +1,13 @@
 # Drum Circle: instructions for Claude Code
 
-A personal iPad drum-loop app that draws every drum voice as a ring (shapes for kick and snare, dots for
+A personal iPad, Mac and iPhone drum-loop app that draws every drum voice as a ring (shapes for kick and snare, dots for
 hi-hats), with polyrhythms, multi-bar "boxes" switched live at the bar line, a tap pad, presets, export and MIDI out.
 The owner is a drummer building this for himself, not for the App Store.
 
 ## Read first, in this order
 1. `docs/META_PLAN.md`: the sessions, what to do in each, and where to stop and hand back to the owner.
 2. `docs/superpowers/specs/2026-12-18-drum-circle-design.md`: the design (the source of truth for behaviour).
-3. `docs/superpowers/plans/2026-12-18-drum-circle.md`: the task-by-task build plan (Tasks 0–26).
+3. `docs/superpowers/plans/2026-12-18-drum-circle.md`: the task-by-task build plan (Tasks 0–26, with 21a–21e).
 4. Look at `docs/design/mockups/*.png` (three target screens) and `docs/design/reference/*` (the reference video
    stills each ◆ preset was read from; `docs/design/reference/README.md` says which is which).
 
@@ -23,7 +23,8 @@ The owner is a drummer building this for himself, not for the App Store.
   anything the owner must check on his iPad, and wait.
 
 ## Rules that matter here
-- iPad only in v1 (the owner's iPad runs iPadOS 26). Xcode 26.3 is the newest this Intel Mac runs.
+- iPad (iPadOS 26) is the primary target and the only test device. iPhone: simulator only. Native Mac app: Tasks 21a–21e.
+  Xcode 26.3 is the newest this Intel Mac runs.
 - Never hand-edit `*.xcodeproj`: change `project.yml` and run `xcodegen generate`.
 - Pure logic goes in `Packages/DrumCore` and is tested with `./scripts/test-core.sh` (macOS, no simulator).
 - The audio render path never allocates, locks, logs, awaits or touches `@MainActor` state (plan "Global Constraints").
