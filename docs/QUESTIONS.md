@@ -10,7 +10,7 @@ Last updated: 18 December 2026
 | # | Question | Blocking progress? | Needed by |
 |---|---|---|---|
 | 14 | Trust the app on the iPad | **Yes, for running on the iPad.** Not for building | Task 13 |
-| 16 | How do the drum sounds sound? | No | Any time |
+| 16 | How do the drum sounds and presets sound? | No | Any time |
 | 12 | GarageBand or Logic? | No | Task 21a |
 | 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
 
@@ -25,7 +25,7 @@ Rythmicle is installed on your iPad, but iPadOS won't open it until you trust it
 
 **Your answer:**
 
-### 16. How do the drum sounds sound?
+### 16. How do the drum sounds and presets sound?
 **Blocking progress?** No.
 
 These are the app's own drums, made by code. In Finder, open the folder `listen/synth-kit` inside the project and press
@@ -38,7 +38,11 @@ Please listen on the iPad's speaker too, since that's what you'll use. Three thi
 - **Cowbell and crash:** are they too loud? By measurement they stand out most.
 - **Ride:** can you tell it apart from the open hat and the crash? I can give it a clearer "ping".
 
-**Default:** keep the sounds. I'd judge the balance once you've heard them inside a beat.
+The 15 presets are in `listen/presets`, four bars each, so you can hear the drums inside real beats. Does any preset have
+a wrong hit or the wrong feel? UK garage and Rumba clave matter most, because parts of those were my choice. Don't compare
+loudness between presets: each file was turned down by a different amount.
+
+**Default:** keep the sounds and the presets.
 
 **Your answer:**
 
