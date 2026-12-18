@@ -507,7 +507,7 @@ No code. Done when every verification command prints what's listed.
   Rules from spec §6. Effective BPM = `(box.bpmOverride ?? song.bpm) + trainerIncrease`; increase grows by `stepBPM`
   after every `everyLoops` completed loops while `song.bpm + increase + stepBPM ≤ targetBPM`.
 
-- [ ] **Step 1: Write the failing tests** (helper `makeSong(boxes: [(name, meter)], chain: [(name, repeats)])`, which
+- [x] **Step 1: Write the failing tests** (helper `makeSong(boxes: [(name, meter)], chain: [(name, repeats)])`, which
   sets `countInBars = 0` unless a test says otherwise; boxes have one kick ring)
   ```swift
   @Test func jamLoopsCurrentBox()            // A,A,A with startBeats 0,4,8 (count-in off)
@@ -529,8 +529,8 @@ No code. Done when every verification command prints what's listed.
   }
   ```
   Write every test body with explicit `#expect`s on `boxID`, `startBeat`, `bpm`, `isCountIn`, `barIndex`.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `"Transport: jam/chain, queue at bar end, count-in, tempo trainer"`.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `"Transport: jam/chain, queue at bar end, count-in, tempo trainer"`.
 
 ### Task 7: Song editing operations
 
