@@ -389,7 +389,7 @@ No code. Done when every verification command prints what's listed.
   - `enum Humanizer { static func apply(to hit: RingHit, feel: Feel, barIndex: Int, bpm: Double) -> RingHit }`
   - `enum Loudness { static func gain(velocity: Double) -> Float }`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   ```swift
   @Test func splitMixKnownValue() {
       var r = SeededRandom(seed: 0)
@@ -413,8 +413,8 @@ No code. Done when every verification command prints what's listed.
       #expect(Loudness.gain(velocity: 1) == 1); #expect(Loudness.gain(velocity: 0.5) == 0.25)
   }
   ```
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement.** SplitMix64:
+- [x] **Step 2: Run** → FAIL.
+- [x] **Step 3: Implement.** SplitMix64:
   ```swift
   state &+= 0x9E3779B97F4A7C15
   var z = state
@@ -425,7 +425,7 @@ No code. Done when every verification command prints what's listed.
   `unit()` = `Double(next() >> 11) / Double(1 << 53) * 2 - 1`. Seed = `UInt64(bitPattern: Int64(barIndex)) &* 0x100000001B3
   ^ UInt64(hit.ringIndex) &* 0x9E3779B1 ^ UInt64(hit.step)`. Timing jitter = `unit() × humanizeTiming × 0.020 s × bpm/60`
   beats; velocity jitter = `unit() × humanizeVelocity × 0.3`, clamped. Draw timing first, then velocity.
-- [ ] **Step 4: Run** → PASS. **Step 5: Commit** `"Seeded humanize and loudness curve"`.
+- [x] **Step 4: Run** → PASS. **Step 5: Commit** `"Seeded humanize and loudness curve"`.
 
 ### Task 5: Bar plans and the scheduler
 
