@@ -11,6 +11,7 @@ Last updated: 18 December 2026
 |---|---|---|---|
 | 14 | Trust the app on the iPad | **Yes, for running on the iPad.** Not for building | Task 13 |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
+| 17 | Cut the silence at the start of imported samples? | No | Session 3b |
 | 12 | GarageBand or Logic? | No | Task 21a |
 | 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
 
@@ -43,6 +44,21 @@ a wrong hit or the wrong feel? UK garage and Rumba clave matter most, because pa
 loudness between presets: each file was turned down by a different amount.
 
 **Default:** keep the sounds and the presets.
+
+**Your answer:**
+
+### 17. Cut the silence at the start of imported samples?
+**Blocking progress?** No.
+
+Some sample files have a gap before the sound. One of your claps (`DMN_Claps_1`) starts after about a third of a second,
+so it would always play late.
+
+- **a)** Cut the silence, so every sample plays exactly on its hit.
+- **b)** Keep files exactly as they are.
+
+`listen/your-samples/dnb-with-your-samples.wav` is the Drum and bass preset played with your kick, snare and hat.
+
+**Default:** a.
 
 **Your answer:**
 
