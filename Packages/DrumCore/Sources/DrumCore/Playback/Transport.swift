@@ -138,13 +138,21 @@ public struct Transport: Sendable {
         let box = song.box(boxID)
         var meter = Meter(4, 4)
         if let box, box.meter.isValid { meter = box.meter }
-        let wantedBPM = (box?.bpmOverride ?? song.bpm) + trainerIncrease
+        let wantedBPM = box?.bpmOverride.map { $0 + trainerIncrease } ?? trainedSongBPM
         let bpm = wantedBPM.isFinite ? wantedBPM.clamped(to: Limits.bpm) : 100
         return BarPlan(barIndex: barIndex, startBeat: nextStartBeat, boxID: boxID, meter: meter, bpm: bpm,
                        isCountIn: isCountIn)
     }
 
     // MARK: Tempo trainer
+
+    /// The song's tempo plus the increase, landing exactly on the target. Between some tempos (39.9 and 121.3, say) no
+    /// increase exists whose rounded sum is the target: one misses it just below, the next one just above.
+    private var trainedSongBPM: Double {
+        let bpm = song.bpm + trainerIncrease
+        let target = song.tempoTrainer.targetBPM
+        return trainerIncrease > 0 && abs(bpm - target) <= target.ulp ? target : bpm
+    }
 
     /// A bar from outside the chain is a loop of its own. In the chain, a loop is a pass from the first entry to the
     /// end, whatever is going to play after it.
@@ -163,7 +171,7 @@ public struct Transport: Sendable {
         loops += 1
         guard loops >= max(trainer.everyLoops, 1) else { return }
         loops = 0
-        guard trainer.stepBPM.isFinite, trainer.stepBPM > 0, trainer.targetBPM.isFinite else { return }
+        guard trainer.stepBPM.isFinite, trainer.stepBPM > 0, trainer.targetBPM.isFinite, song.bpm.isFinite else { return }
         // The last step is shortened to land on the target. If the song is already past it, the tempo stays.
         let next = min(trainerIncrease + trainer.stepBPM, trainer.targetBPM - song.bpm)
         if next > trainerIncrease { trainerIncrease = next }

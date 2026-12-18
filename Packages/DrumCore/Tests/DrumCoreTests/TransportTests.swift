@@ -493,6 +493,35 @@ func temposOutsideTheRangeArePlannedInsideIt(bpm: Double, expected: Double) {
         let tempos = transport.bars(8).map(\.bpm)
         #expect(tempos.allSatisfy { $0 <= target } && tempos.last == target, "\(target): \(tempos)")
     }
+
+    // One step reaches the target, so the third bar has to be on it and stay there.
+    var song = makeSong("A", trainer: trainer(step: 300, target: 0))
+    func landsExactly(from bpm: Double, on target: Double) -> Bool {
+        song.bpm = bpm
+        song.tempoTrainer.targetBPM = target
+        var transport = Transport(song: song)
+        return transport.nextBar().bpm == bpm && transport.nextBar().bpm == target && transport.nextBar().bpm == target
+    }
+    #expect(landsExactly(from: 39.9, on: 121.3))
+    var misses: [String] = []
+    for (unit, bpmStride, targetStride) in [(10.0, 7, 11), (100.0, 97, 89)] {
+        for bpm in stride(from: Int(30 * unit), to: Int(300 * unit), by: bpmStride) {
+            for target in stride(from: bpm + 1, through: Int(300 * unit), by: targetStride)
+            where !landsExactly(from: Double(bpm) / unit, on: Double(target) / unit) {
+                misses.append("\(Double(bpm) / unit) to \(Double(target) / unit)")
+            }
+        }
+    }
+    #expect(misses.isEmpty, "\(misses.count) misses, such as \(misses.prefix(5))")
+}
+
+@Test(arguments: [Double.nan, .infinity, -.infinity]) func trainerIgnoresASongWithoutAUsableTempo(bpm: Double) {
+    var song = makeSong("A", trainer: trainer(step: 10, target: 120))
+    song.bpm = bpm
+    song.boxes[0].bpmOverride = 100
+    var transport = Transport(song: song)
+    #expect(transport.bars(5).map(\.bpm) == [100, 100, 100, 100, 100])
+    #expect(transport.trainerIncrease == 0)
 }
 
 @Test func trainerNeverSlowsDownWhenTheSongPassesTheTarget() {
