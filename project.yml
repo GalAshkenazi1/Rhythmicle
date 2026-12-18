@@ -1,0 +1,76 @@
+# XcodeGen spec. DrumCircle.xcodeproj and App/Info.plist are generated from this file: edit here, then run
+# `xcodegen generate`.
+name: DrumCircle
+
+options:
+  bundleIdPrefix: com.yourname # placeholder: the owner's own prefix goes here
+  deploymentTarget:
+    iOS: "18.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    TARGETED_DEVICE_FAMILY: "1,2"
+
+packages:
+  DrumCore:
+    path: Packages/DrumCore
+
+targets:
+  DrumCircle:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: DrumCore
+        product: DrumCore
+      - package: DrumCore
+        product: DrumAudio
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Drum Circle
+        CFBundleShortVersionString: "0.1.0"
+        UIBackgroundModes: [audio]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+
+  AppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [AppTests]
+    dependencies:
+      - target: DrumCircle # also makes the app the test host
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+
+  AppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [AppUITests]
+    dependencies:
+      - target: DrumCircle
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  DrumCircle:
+    build:
+      targets:
+        DrumCircle: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - AppTests
+        - AppUITests

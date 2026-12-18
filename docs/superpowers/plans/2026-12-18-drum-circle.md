@@ -154,25 +154,25 @@ No code. Done when every verification command prints what's listed.
   test targets `AppTests` (hosted unit tests), `AppUITests`; `PhoneRoot` with four tabs labelled exactly
   "Circle", "Boxes", "Tap pad", "Library".
 
-- [ ] **Step 1: `git init`, `.gitignore`** (`*.xcodeproj/`, `.build/`, `DerivedData/`, `.DS_Store`, `xcuserdata/`).
-- [ ] **Step 2: `Package.swift`** — `swift-tools-version: 6.0`, platforms `.iOS(.v18), .macOS(.v15)`, targets
+- [x] **Step 1: `git init`, `.gitignore`** (`*.xcodeproj/`, `.build/`, `DerivedData/`, `.DS_Store`, `xcuserdata/`).
+- [x] **Step 2: `Package.swift`** — `swift-tools-version: 6.0`, platforms `.iOS(.v18), .macOS(.v15)`, targets
   `DrumCore` (resources: `.process("Presets/Resources")`), `DrumAudio` (depends on DrumCore), test targets
   `DrumCoreTests`, `DrumAudioTests`.
-- [ ] **Step 3: Write the failing package smoke test**
+- [x] **Step 3: Write the failing package smoke test**
   ```swift
   import Testing
   @testable import DrumCore
   @Test func packageExposesVersion() { #expect(DrumCore.version == "0.1.0") }
   ```
-- [ ] **Step 4: Run** `swift test --package-path Packages/DrumCore` → FAIL (`version` undefined).
-- [ ] **Step 5: Implement** `public enum DrumCore { public static let version = "0.1.0" }`. Run → PASS.
-- [ ] **Step 6: `project.yml`** — name `DrumCircle`; `options.bundleIdPrefix: com.yourname` (owner replaces);
+- [x] **Step 4: Run** `swift test --package-path Packages/DrumCore` → FAIL (`version` undefined).
+- [x] **Step 5: Implement** `public enum DrumCore { public static let version = "0.1.0" }`. Run → PASS.
+- [x] **Step 6: `project.yml`** — name `DrumCircle`; `options.bundleIdPrefix: com.yourname` (owner replaces);
   `deploymentTarget.iOS: "18.0"`; settings `SWIFT_VERSION: 6.0`, `SWIFT_STRICT_CONCURRENCY: complete`,
   `TARGETED_DEVICE_FAMILY: "1,2"`; local package `DrumCore` at `Packages/DrumCore`; target `DrumCircle`
   (application, sources `App`, deps DrumCore + DrumAudio, Info.plist keys: `UIBackgroundModes: [audio]`,
   `UILaunchScreen: {}`, iPhone orientations portrait, iPad all); `AppTests` (bundle.unit-test, host DrumCircle);
   `AppUITests` (bundle.ui-testing). Scheme `DrumCircle` runs both test targets.
-- [ ] **Step 7: Scripts.** `test-core.sh` passes `"$@"` to `swift test --package-path Packages/DrumCore`. With only the
+- [x] **Step 7: Scripts.** `test-core.sh` passes `"$@"` to `swift test --package-path Packages/DrumCore`. With only the
   Command Line Tools installed it must also pass the Swift Testing framework search path and rpath
   (`/Library/Developer/CommandLineTools/Library/Developer/Frameworks`), or `import Testing` fails.
   `test-app.sh`: `xcodegen generate && xcodebuild test -project DrumCircle.xcodeproj -scheme DrumCircle
@@ -190,7 +190,7 @@ No code. Done when every verification command prints what's listed.
 - [ ] **Step 9: Implement** `DrumCircleApp` showing `PhoneRoot` (a `TabView` with four placeholder tabs, SF Symbols
   `circle.circle`, `square.grid.2x2`, `hand.tap`, `books.vertical`). Run `./scripts/test-app.sh` → PASS.
 - [ ] **Step 10: Screenshot** the app in the simulator with XcodeBuildMCP; confirm four tabs.
-- [ ] **Step 11: Commit** `git add -A && git commit -m "Skeleton: package, XcodeGen app, test scripts"`.
+- [x] **Step 11: Commit** `git add -A && git commit -m "Skeleton: package, XcodeGen app, test scripts"`.
 
 ---
 

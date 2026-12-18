@@ -4,3 +4,4 @@ DerivedData/
 .DS_Store
 xcuserdata/
 *.xcworkspace/xcuserdata/
+App/Info.plist
