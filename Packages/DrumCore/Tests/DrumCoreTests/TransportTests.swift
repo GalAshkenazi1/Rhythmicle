@@ -601,3 +601,48 @@ func temposOutsideTheRangeArePlannedInsideIt(bpm: Double, expected: Double) {
         #expect(transport.bars(3).map(\.bpm) == [100, 100, 100])
     }
 }
+
+// MARK: Chain progress
+
+private extension BarPlan {
+    /// The entry's place in the chain and "bar x of y", for example "1:2/3". "-" if the bar is not from the chain.
+    func progress(in song: Song) -> String {
+        guard let id = chainEntryID else { return repeatIndex == 0 && repeatCount == 1 ? "-" : "wrong" }
+        let place = song.chain.firstIndex { $0.id == id }.map(String.init) ?? "?"
+        return "\(place):\(repeatIndex + 1)/\(repeatCount)"
+    }
+}
+
+@Test func chainBarsSayWhichEntryAndRepeatTheyAre() {
+    let song = makeSong("AB", chain: [("A", 3), ("gone", 2), ("B", 1), ("A", 2)], countInBars: 1)
+    var transport = Transport(song: song, mode: .chain)
+    #expect(transport.bars(8).map { $0.progress(in: song) }
+        == ["-", "0:1/3", "0:2/3", "0:3/3", "2:1/1", "3:1/2", "3:2/2", "0:1/3"])
+}
+
+@Test func jamBarsHaveNoChainProgress() {
+    let song = makeSong("AB", chain: [("A", 3), ("B", 2)])
+    var transport = Transport(song: song)
+    #expect(transport.bars(2).map { $0.progress(in: song) } == ["-", "-"])
+    transport.setMode(.chain)
+    #expect(transport.bars(2).map { $0.progress(in: song) } == ["0:1/3", "0:2/3"])
+    transport.queue(boxID: song.id("B"))
+    #expect(transport.bars(2).map { $0.progress(in: song) } == ["-", "-"])
+
+    let unchained = makeSong("A")
+    var empty = Transport(song: unchained, mode: .chain)
+    #expect(empty.nextBar().progress(in: unchained) == "-")
+}
+
+@Test func chainProgressFollowsEdits() {
+    var song = makeSong("AB", chain: [("A", 4), ("B", 1)])
+    var transport = Transport(song: song, mode: .chain)
+    #expect(transport.bars(2).map { $0.progress(in: song) } == ["0:1/4", "0:2/4"])
+    song.chain.reverse()
+    song.chain[1].repeats = 3
+    transport.update(song: song)
+    #expect(transport.bars(2).map { $0.progress(in: song) } == ["1:3/3", "0:1/1"])
+    song.chain[1].repeats = 0
+    transport.update(song: song)
+    #expect(transport.nextBar().progress(in: song) == "1:1/1")
+}

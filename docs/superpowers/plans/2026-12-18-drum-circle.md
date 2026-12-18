@@ -771,13 +771,13 @@ No code. Done when every verification command prints what's listed.
   relaxed atomic 64-bit words (a plain struct would be a data race). Neither side allocates.
   Also modify `Transport` / `BarPlan` (DrumCore) to expose the chain entry and repeat progress, with tests.
 
-- [ ] **Step 1: Write the failing tests:** `fifoOrder`, `pushFailsWhenFull` (capacity 4 → 4 pushes OK, 5th false),
+- [x] **Step 1: Write the failing tests:** `fifoOrder`, `pushFailsWhenFull` (capacity 4 → 4 pushes OK, 5th false),
   `threadedTransferKeepsOrder` (producer `Thread` pushes 0..<1_000_000 retrying when full, consumer pops until it has
   all; assert strictly increasing and complete), `mailboxNeverTears` (writer thread writes positions where every field
   equals the same counter `n` for 200k iterations; reader asserts `absoluteBeat == barStartBeat == bpm` on every read).
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS (also run with
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS (also run with
   `swift test -Xswiftc -sanitize=thread --filter "SPSC|Mailbox"` → no races reported).
-- [ ] **Step 5: Commit** `"SPSC queue and seqlock position mailbox"`.
+- [x] **Step 5: Commit** `"SPSC queue and seqlock position mailbox"`.
 
 ### Task 12: The renderer (sample-accurate playback core)
 

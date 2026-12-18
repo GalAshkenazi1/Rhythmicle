@@ -9,14 +9,23 @@ public struct BarPlan: Equatable, Sendable {
     public var meter: Meter
     public var bpm: Double
     public var isCountIn: Bool
+    /// The chain entry the bar belongs to. Nil in jam mode and for count-in bars.
+    public var chainEntryID: UUID?
+    /// Which of the entry's repeats this bar is, counted from 0. Outside the chain this is 0 of 1.
+    public var repeatIndex: Int
+    public var repeatCount: Int
 
-    public init(barIndex: Int, startBeat: Double, boxID: UUID, meter: Meter, bpm: Double, isCountIn: Bool) {
+    public init(barIndex: Int, startBeat: Double, boxID: UUID, meter: Meter, bpm: Double, isCountIn: Bool,
+                chainEntryID: UUID? = nil, repeatIndex: Int = 0, repeatCount: Int = 1) {
         self.barIndex = barIndex
         self.startBeat = startBeat
         self.boxID = boxID
         self.meter = meter
         self.bpm = bpm
         self.isCountIn = isCountIn
+        self.chainEntryID = chainEntryID
+        self.repeatIndex = repeatIndex
+        self.repeatCount = repeatCount
     }
 
     public var lengthBeats: Double { meter.quarterNotesPerBar }

@@ -117,7 +117,12 @@ public struct Transport: Sendable {
         restartsChain = false
         queuedBoxID = nil
         currentBoxID = next.boxID
-        let plan = plan(boxID: next.boxID, barIndex: nextBarIndex, isCountIn: false)
+        var plan = plan(boxID: next.boxID, barIndex: nextBarIndex, isCountIn: false)
+        if let position = next.position {
+            plan.chainEntryID = position.entryID
+            plan.repeatIndex = position.barsPlayed - 1
+            plan.repeatCount = next.repeatCount
+        }
         nextBarIndex += 1
         nextStartBeat = plan.endBeat
         return plan
@@ -171,7 +176,8 @@ public struct Transport: Sendable {
         loops += 1
         guard loops >= max(trainer.everyLoops, 1) else { return }
         loops = 0
-        guard trainer.stepBPM.isFinite, trainer.stepBPM > 0, trainer.targetBPM.isFinite, song.bpm.isFinite else { return }
+        guard trainer.stepBPM.isFinite, trainer.stepBPM > 0, trainer.targetBPM.isFinite,
+              song.bpm.isFinite else { return }
         // The last step is shortened to land on the target. If the song is already past it, the tempo stays.
         let next = min(trainerIncrease + trainer.stepBPM, trainer.targetBPM - song.bpm)
         if next > trainerIncrease { trainerIncrease = next }
@@ -182,6 +188,8 @@ private struct UpcomingBar {
     var boxID: UUID
     /// Nil if the bar does not come from the chain.
     var position: ChainPosition?
+    /// How many bars in a row the chain entry plays; 1 if the bar does not come from the chain.
+    var repeatCount = 1
     /// Whether the end of the chain was passed to get here.
     var wrapped: Bool
 }
@@ -189,11 +197,11 @@ private struct UpcomingBar {
 /// A place in the song's chain. Only entries whose box exists ("playable" ones) are seen or counted, so a song with
 /// entries for deleted boxes behaves as if they had been removed.
 private struct ChainPosition {
-    private var entryID: UUID
+    private(set) var entryID: UUID
     /// Index among the playable entries. It says where to carry on if the entry itself is deleted.
     private var index: Int
     /// Bars of the entry played so far.
-    private var barsPlayed: Int
+    private(set) var barsPlayed: Int
     /// Whether this pass through the chain began at the first entry.
     private(set) var isWholePass: Bool
 
@@ -217,9 +225,10 @@ private struct ChainPosition {
         if var position {
             index = position.index
             if let entry = position.refresh(in: song) {
-                if position.barsPlayed < max(entry.repeats, 1) {
+                let repeats = max(entry.repeats, 1)
+                if position.barsPlayed < repeats {
                     position.barsPlayed += 1
-                    return UpcomingBar(boxID: entry.boxID, position: position, wrapped: false)
+                    return UpcomingBar(boxID: entry.boxID, position: position, repeatCount: repeats, wrapped: false)
                 }
                 index = position.index + 1
             }
@@ -234,7 +243,7 @@ private struct ChainPosition {
         guard let entry else { return nil }
         let next = ChainPosition(entryID: entry.id, index: index, barsPlayed: 1,
                                  isWholePass: position == nil || wrapped || position?.isWholePass == true)
-        return UpcomingBar(boxID: entry.boxID, position: next, wrapped: wrapped)
+        return UpcomingBar(boxID: entry.boxID, position: next, repeatCount: max(entry.repeats, 1), wrapped: wrapped)
     }
 
     /// Finds the entry again in an edited song. If it is gone this returns nil and changes nothing, so it can still be
