@@ -130,7 +130,7 @@ as Xcode is there, before any Phase 3 work.
 
 No code. Done when every verification command prints what's listed.
 
-- [ ] **Step 1: Xcode 26.3.** This Mac is a 2020 Intel MacBook Pro on macOS Sequoia 15.7, and macOS stays as it is.
+- [x] **Step 1: Xcode 26.3.** This Mac is a 2020 Intel MacBook Pro on macOS Sequoia 15.7, and macOS stays as it is.
   Xcode 27 is Apple silicon only; Xcode 26.4 and later need macOS Tahoe. **Xcode 26.3** is the newest that runs here
   (needs macOS 15.6 or later). Don't use the Mac App Store: download the **Universal** build of Xcode 26.3 from
   developer.apple.com/download/all (free Apple ID), unpack it, move it to `/Applications/Xcode.app`, open it once and
@@ -142,12 +142,12 @@ No code. Done when every verification command prints what's listed.
   ```
   Verify: `xcodebuild -version` → `Xcode 26.3`. SDK is iOS 26.2; use no API newer than that. The iPad is on iPadOS 26: **keep
   it there** (turn off automatic updates), because iPadOS 27 needs Xcode 27, which this Mac can't run.
-- [ ] **Step 2: Tools.** Install Homebrew (brew.sh), then `brew install xcodegen node git`.
+- [x] **Step 2: Tools.** Install Homebrew (brew.sh), then `brew install xcodegen node git`.
   Verify: `xcodegen --version`, `node --version` (≥ 18).
 - [ ] **Step 3: Apple ID for device runs.** Xcode → Settings → Accounts → add Apple ID (free "Personal Team" is fine
   until Task 25). On the iPad: Settings → Privacy & Security → Developer Mode → On. Then check the
   device early: plug in the iPad, and `xcrun devicectl list devices` should show it as connected.
-- [ ] **Step 4: Claude Code plugins and skills** (inside `claude`, in the project folder):
+- [x] **Step 4: Claude Code plugins and skills** (inside `claude`, in the project folder):
   ```text
   /plugin install superpowers@claude-plugins-official
   /plugin install frontend-design@claude-plugins-official
@@ -156,9 +156,9 @@ No code. Done when every verification command prints what's listed.
   ```
   In a shell in the project folder: `npx skills add https://github.com/ceorkm/mobile-app-ui-design --skill mobile-app-ui-design`.
   Read the two third-party skills' files (especially any scripts) before first use. Run `/reload-plugins`.
-- [ ] **Step 5: Simulator bridge.** `claude mcp add XcodeBuildMCP -- npx -y xcodebuildmcp@latest mcp`, restart Claude
+- [x] **Step 5: Simulator bridge.** `claude mcp add XcodeBuildMCP -- npx -y xcodebuildmcp@latest mcp`, restart Claude
   Code. Verify: `claude mcp list` shows XcodeBuildMCP connected.
-- [ ] **Step 6: Open the project folder** (it already holds `CLAUDE.md`, the spec, this plan and `docs/design/`); Task 1 runs `git init` there.
+- [x] **Step 6: Open the project folder** (it already holds `CLAUDE.md`, the spec, this plan and `docs/design/`); Task 1 runs `git init` there.
 
 ### Task 1: Repository, package and app skeleton
 
@@ -186,7 +186,7 @@ No code. Done when every verification command prints what's listed.
   ```
 - [x] **Step 4: Run** `swift test --package-path Packages/DrumCore` → FAIL (`version` undefined).
 - [x] **Step 5: Implement** `public enum DrumCore { public static let version = "0.1.0" }`. Run → PASS.
-- [x] **Step 6: `project.yml`** — name `DrumCircle`; `options.bundleIdPrefix: com.yourname` (owner replaces);
+- [x] **Step 6: `project.yml`** — name `DrumCircle`; `options.bundleIdPrefix: com.GalAshk`;
   `deploymentTarget.iOS: "18.0"`; settings `SWIFT_VERSION: 6.0`, `SWIFT_STRICT_CONCURRENCY: complete`,
   `TARGETED_DEVICE_FAMILY: "2"`; local package `DrumCore` at `Packages/DrumCore`; target `DrumCircle`
   (application, sources `App`, deps DrumCore + DrumAudio, Info.plist keys: `UIBackgroundModes: [audio]`,

@@ -53,4 +53,4 @@ After each session, do the checkpoint in the META_PLAN table, then start a **new
 next session with the "Every later session" prompt.
 
 ## Still open
-- "Drum Circle" and the bundle ID `com.yourname.drumcircle` are placeholders. Tell Claude Code your choices any time.
+Questions waiting for your answer are in `docs/QUESTIONS.md`.
