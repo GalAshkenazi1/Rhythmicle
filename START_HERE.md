@@ -53,5 +53,4 @@ After each session, do the checkpoint in the META_PLAN table, then start a **new
 next session with the "Every later session" prompt.
 
 ## Still open
-- The video's 7th beat (UK garage) isn't in the presets yet. Send a screenshot of it whenever you have one.
 - "Drum Circle" and the bundle ID `com.yourname.drumcircle` are placeholders. Tell Claude Code your choices any time.

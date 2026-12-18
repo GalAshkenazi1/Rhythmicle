@@ -2,10 +2,10 @@ import Foundation
 import Testing
 @testable import DrumCore
 
-@Test func fourteenPresetsInSpecOrder() throws {
-    #expect(try PresetLibrary.load().map(\.name) == ["House", "Reggaeton", "Boom bap", "Trap", "Drum and bass",
-        "Amen break", "Funk", "Rumba clave 3-2", "Rock", "Reggae one drop", "Son clave 3-2", "Bossa nova",
-        "6/8 bell", "Polyrhythm 3:4:5"])
+@Test func fifteenPresetsInSpecOrder() throws {
+    #expect(try PresetLibrary.load().map(\.name) == ["House", "Reggaeton", "Boom bap", "Trap", "UK garage",
+        "Drum and bass", "Amen break", "Funk", "Rumba clave 3-2", "Rock", "Reggae one drop", "Son clave 3-2",
+        "Bossa nova", "6/8 bell", "Polyrhythm 3:4:5"])
 }
 func ring(_ id: String, _ voice: VoiceRole, steps: Int = 16) throws -> Ring {
     try PresetLibrary.load().first { $0.id == id }!.makeSong().boxes[0].rings.first { $0.voice == voice && $0.stepCount == steps }!
@@ -22,6 +22,14 @@ func ring(_ id: String, _ voice: VoiceRole, steps: Int = 16) throws -> Ring {
 @Test func houseHatsSkipOpenHatSteps() throws {
     #expect(try ring("house", .closedHat).hits.map(\.step) == [0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15])
     #expect(try ring("house", .openHat).hits.map(\.step) == [2, 6, 10, 14])
+}
+@Test func ukGarageSwingsOnlyItsHats() throws {
+    let hits = try #require(try PresetLibrary.load().first { $0.id == "uk-garage" }).makeSong().boxes[0].ringHits()
+    for (voice, beats) in [(VoiceRole.closedHat, [0.6, 1.6, 2.6, 3.6]), (.kick, [0, 2.5]), (.snare, [1, 3])] {
+        let sounding = hits.filter { $0.voice == voice }.map(\.beat)
+        #expect(sounding.count == beats.count, "\(voice)")
+        #expect(zip(sounding, beats).allSatisfy { abs($0 - $1) < 1e-9 }, "\(voice): \(sounding)")
+    }
 }
 @Test func hatsAreDotsKicksAreShapes() throws {
     #expect(try ring("dnb", .closedHat).style == .dots); #expect(try ring("dnb", .kick).style == .shape)
@@ -78,14 +86,13 @@ private func expect(_ voice: VoiceRole, _ steps: Int, _ hits: [Int], v: Double =
 }
 
 private let eighths = [0, 2, 4, 6, 8, 10, 12, 14]
-private let sixteenths = Array(0...15)
 
 private let specTable: [ExpectedPreset] = [
     ExpectedPreset(id: "house", genre: "house", bpm: 124, tint: 0x12264A, rings: [
         expect(.kick, 16, [0, 4, 8, 12]),
         expect(.clap, 16, [4, 12]),
-        expect(.openHat, 16, [2, 6, 10, 14], .dots),
         expect(.closedHat, 16, [0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15], v: 0.6, .dots),
+        expect(.openHat, 16, [2, 6, 10, 14], .dots),
     ]),
     ExpectedPreset(id: "reggaeton", genre: "dembow", bpm: 95, tint: 0x3D2A0C, rings: [
         expect(.kick, 16, [0, 4, 8, 12]),
@@ -103,6 +110,11 @@ private let specTable: [ExpectedPreset] = [
         expect(.closedHat, 16, Array(0...14), v: 0.7, .dots),
         expect(.closedHat, 24, [22, 23], v: 0.6, .dots),
     ]),
+    ExpectedPreset(id: "uk-garage", genre: "2-step", bpm: 130, swing: 0.6, tint: 0x10301F, rings: [
+        expect(.kick, 16, [0, 10]),
+        expect(.snare, 16, [4, 12]),
+        expect(.closedHat, 8, [1, 3, 5, 7], .dots),
+    ]),
     ExpectedPreset(id: "dnb", genre: "drum and bass", bpm: 174, tint: 0x0E2C38, rings: [
         expect(.kick, 16, [0, 10]),
         expect(.snare, 16, [4, 12]),
@@ -116,12 +128,14 @@ private let specTable: [ExpectedPreset] = [
     ExpectedPreset(id: "funk", genre: "breakbeat", bpm: 100, tint: 0x0F2038, rings: [
         expect(.kick, 16, [0, 2, 10, 13]),
         expect(.snare, 16, [4, 7, 9, 12, 15], quiet: [7: 0.4, 9: 0.4, 15: 0.4]),
-        expect(.closedHat, 16, sixteenths,
-               quiet: [1: 0.5, 3: 0.5, 5: 0.5, 7: 0.5, 9: 0.5, 11: 0.5, 13: 0.5, 15: 0.5], .dots),
+        expect(.closedHat, 16, [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15],
+               quiet: [1: 0.5, 3: 0.5, 5: 0.5, 9: 0.5, 11: 0.5, 13: 0.5, 15: 0.5], .dots),
+        expect(.openHat, 16, [7], .dots),
     ]),
     ExpectedPreset(id: "rumba-clave", genre: "clave", bpm: 100, tint: 0x3A1030, rings: [
         expect(.clave, 16, [0, 3, 7, 10, 12]),
-        expect(.shaker, 16, sixteenths, v: 0.5, .dots),
+        expect(.rim, 16, [3, 6, 11, 14], v: 0.7),
+        expect(.tomLow, 16, [3, 4, 8, 10], v: 0.7),
     ]),
     ExpectedPreset(id: "rock", genre: "rock", bpm: 110, tint: 0x1C2230, rings: [
         expect(.kick, 16, [0, 8, 10]),

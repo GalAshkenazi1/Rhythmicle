@@ -209,25 +209,27 @@ Positions are 0-based steps. "8ths" = every even step of 16, "16ths" = all 16. R
 (shape rings, then dot rings). ◆ = read off the reference video "Seven drum beats, seven shapes" (@chaostheory.mp4)
 or the owner's earlier screenshots of the same channel — the step positions come from the angles of the points;
 BPMs are typical genre tempos (not readable from a still). Tint = the box background colour at the centre.
+Our choice, not read from the picture: the sounds (rim, low tom) of the two extra shapes in Rumba clave, and the
+tempo and tint of UK garage, which the pictures show only as a thumbnail. UK garage's hats sit on 8 steps because swing
+delays odd steps: at 60 % that puts them at 0.6 of each beat, as measured in the picture.
 
 | # | Preset (id) | Genre line | Meter, BPM | Tint | Rings (voice: N → hits) |
 |---|---|---|---|---|---|
-| 1 | ◆ House (`house`) | house | 4/4, 124 | navy #12264A | kick 16 → 0, 4, 8, 12 · clap 16 → 4, 12 · openHat 16 → 2, 6, 10, 14 · closedHat 16 → 0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15 (v 0.6) |
+| 1 | ◆ House (`house`) | house | 4/4, 124 | navy #12264A | kick 16 → 0, 4, 8, 12 · clap 16 → 4, 12 · closedHat 16 → 0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15 (v 0.6) · openHat 16 → 2, 6, 10, 14 |
 | 2 | ◆ Reggaeton (`reggaeton`) | dembow | 4/4, 95 | amber #3D2A0C | kick 16 → 0, 4, 8, 12 · snare 16 → 3, 6, 11, 14 · closedHat 16 → 8ths |
 | 3 | ◆ Boom bap (`boom-bap`) | hip-hop | 4/4, 90, swing 58 % | rust #3E1C10 | kick 16 → 0, 7, 10 · snare 16 → 4, 12 · closedHat 16 → 8ths |
 | 4 | ◆ Trap (`trap`) | trap | 4/4, 70 (= 140 half-time) | purple #2A1640 | kick 16 → 0, 3, 10 · clap 16 → 4, 12 · closedHat 16 → 0–14 (v 0.7) · closedHat 24 → 22, 23 (v 0.6, the triplet roll) |
-| 5 | ◆ Drum and bass (`dnb`) | drum and bass | 4/4, 174 | teal #0E2C38 | kick 16 → 0, 10 · snare 16 → 4, 12 · closedHat 16 → 8ths |
-| 6 | ◆ Amen break (`amen`) | jungle | 4/4, 165 | maroon #3A1020 | kick 16 → 0, 2, 10, 11 · snare 16 → 4, 7, 9, 12, 15 · ride 16 → 8ths |
-| 7 | ◆ Funk (`funk`) | breakbeat | 4/4, 100 | deep blue #0F2038 | kick 16 → 0, 2, 10, 13 · snare 16 → 4, 7, 9, 12, 15 (7, 9, 15 v 0.4) · closedHat 16 → 16ths (odd steps v 0.5) |
-| 8 | ◆ Rumba clave 3-2 (`rumba-clave`) | clave | 4/4, 100 | wine #3A1030 | clave 16 → 0, 3, 7, 10, 12 · shaker 16 → 16ths (v 0.5) |
-| 9 | Rock (`rock`) | rock | 4/4, 110 | slate #1C2230 | kick 16 → 0, 8, 10 · snare 16 → 4, 12 · closedHat 16 → 8ths |
-| 10 | Reggae one drop (`one-drop`) | reggae | 4/4, 76, swing 62 % | green #12301E | kick 16 → 8 · rim 16 → 8 · closedHat 16 → 8ths |
-| 11 | Son clave 3-2 (`son-clave`) | clave | 4/4, 100 | wine #3A1030 | kick 16 → 3, 8, 11 · clave 16 → 0, 3, 6, 10, 12 |
-| 12 | Bossa nova (`bossa`) | bossa nova | 4/4, 130 | olive #2A2E12 | kick 16 → 0, 3, 4, 7, 8, 11, 12, 15 · rim 16 → 0, 3, 6, 10, 13 · closedHat 16 → 8ths |
-| 13 | 6/8 bell (`bembe`) | bembé | 12/8, 110 | ochre #3A2A10 | kick 12 → 0, 3, 6, 9 · cowbell 12 → 0, 2, 4, 5, 7, 9, 11 · shaker 12 → all (v 0.5) |
-| 14 | Polyrhythm 3:4:5 (`poly-345`) | polyrhythm | 4/4, 90 | indigo #1E1A44 | cowbell 3 → all · clave 4 → all · rim 5 → all |
-
-Open: the video's seventh beat (UK garage, 5th thumbnail) is not in the screenshots; add it when one is available.
+| 5 | ◆ UK garage (`uk-garage`) | 2-step | 4/4, 130, swing 60 % | dark green #10301F | kick 16 → 0, 10 · snare 16 → 4, 12 · closedHat 8 → 1, 3, 5, 7 |
+| 6 | ◆ Drum and bass (`dnb`) | drum and bass | 4/4, 174 | teal #0E2C38 | kick 16 → 0, 10 · snare 16 → 4, 12 · closedHat 16 → 8ths |
+| 7 | ◆ Amen break (`amen`) | jungle | 4/4, 165 | maroon #3A1020 | kick 16 → 0, 2, 10, 11 · snare 16 → 4, 7, 9, 12, 15 · ride 16 → 8ths |
+| 8 | ◆ Funk (`funk`) | breakbeat | 4/4, 100 | deep blue #0F2038 | kick 16 → 0, 2, 10, 13 · snare 16 → 4, 7, 9, 12, 15 (7, 9, 15 v 0.4) · closedHat 16 → 16ths except 7 (odd steps v 0.5) · openHat 16 → 7 |
+| 9 | ◆ Rumba clave 3-2 (`rumba-clave`) | clave | 4/4, 100 | wine #3A1030 | clave 16 → 0, 3, 7, 10, 12 · rim 16 → 3, 6, 11, 14 (v 0.7) · tomLow 16 → 3, 4, 8, 10 (v 0.7) |
+| 10 | Rock (`rock`) | rock | 4/4, 110 | slate #1C2230 | kick 16 → 0, 8, 10 · snare 16 → 4, 12 · closedHat 16 → 8ths |
+| 11 | Reggae one drop (`one-drop`) | reggae | 4/4, 76, swing 62 % | green #12301E | kick 16 → 8 · rim 16 → 8 · closedHat 16 → 8ths |
+| 12 | Son clave 3-2 (`son-clave`) | clave | 4/4, 100 | wine #3A1030 | kick 16 → 3, 8, 11 · clave 16 → 0, 3, 6, 10, 12 |
+| 13 | Bossa nova (`bossa`) | bossa nova | 4/4, 130 | olive #2A2E12 | kick 16 → 0, 3, 4, 7, 8, 11, 12, 15 · rim 16 → 0, 3, 6, 10, 13 · closedHat 16 → 8ths |
+| 14 | 6/8 bell (`bembe`) | bembé | 12/8, 110 | ochre #3A2A10 | kick 12 → 0, 3, 6, 9 · cowbell 12 → 0, 2, 4, 5, 7, 9, 11 · shaker 12 → all (v 0.5) |
+| 15 | Polyrhythm 3:4:5 (`poly-345`) | polyrhythm | 4/4, 90 | indigo #1E1A44 | cowbell 3 → all · clave 4 → all · rim 5 → all |
 
 ## 12. Left to the builder
 

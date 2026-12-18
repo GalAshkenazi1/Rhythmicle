@@ -558,7 +558,7 @@ No code. Done when every verification command prints what's listed.
 - [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [x] **Step 5: Commit** `"Song editing operations"`.
 
-### Task 8: Genre presets (14, incl. the reference-video beats)
+### Task 8: Genre presets (15, incl. the reference-video beats)
 
 **Files:**
 - Create: `Sources/DrumCore/Presets/PresetLibrary.swift`, `Sources/DrumCore/Presets/Resources/Presets.json`
@@ -577,15 +577,15 @@ No code. Done when every verification command prints what's listed.
   ```
   `hits` get the ring's `velocity` (default 1.0); `soft` (`{"7":0.45}`) adds or overrides hits with the given
   velocity; `style` optional (default by voice); ring order in JSON = outermost first.
-  Content: exactly the 14 presets of spec §11, in that order, ids `house, reggaeton, boom-bap, trap, dnb, amen,
-  funk, rumba-clave, rock, one-drop, son-clave, bossa, bembe, poly-345`. Tints: pick per the colour names in §11.
+  Content: exactly the 15 presets of spec §11, in that order, ids `house, reggaeton, boom-bap, trap, uk-garage, dnb,
+  amen, funk, rumba-clave, rock, one-drop, son-clave, bossa, bembe, poly-345`. Tints: pick per the colour names in §11.
 
 - [x] **Step 1: Write the failing tests**
   ```swift
-  @Test func fourteenPresetsInSpecOrder() throws {
-      #expect(try PresetLibrary.load().map(\.name) == ["House", "Reggaeton", "Boom bap", "Trap", "Drum and bass",
-          "Amen break", "Funk", "Rumba clave 3-2", "Rock", "Reggae one drop", "Son clave 3-2", "Bossa nova",
-          "6/8 bell", "Polyrhythm 3:4:5"])
+  @Test func fifteenPresetsInSpecOrder() throws {
+      #expect(try PresetLibrary.load().map(\.name) == ["House", "Reggaeton", "Boom bap", "Trap", "UK garage",
+          "Drum and bass", "Amen break", "Funk", "Rumba clave 3-2", "Rock", "Reggae one drop", "Son clave 3-2",
+          "Bossa nova", "6/8 bell", "Polyrhythm 3:4:5"])
   }
   func ring(_ id: String, _ voice: VoiceRole, steps: Int = 16) throws -> Ring {
       try PresetLibrary.load().first { $0.id == id }!.makeSong().boxes[0].rings.first { $0.voice == voice && $0.stepCount == steps }!
@@ -602,6 +602,14 @@ No code. Done when every verification command prints what's listed.
   @Test func houseHatsSkipOpenHatSteps() throws {
       #expect(try ring("house", .closedHat).hits.map(\.step) == [0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15])
       #expect(try ring("house", .openHat).hits.map(\.step) == [2, 6, 10, 14])
+  }
+  @Test func ukGarageSwingsOnlyItsHats() throws {
+      let hits = try #require(try PresetLibrary.load().first { $0.id == "uk-garage" }).makeSong().boxes[0].ringHits()
+      for (voice, beats) in [(VoiceRole.closedHat, [0.6, 1.6, 2.6, 3.6]), (.kick, [0, 2.5]), (.snare, [1, 3])] {
+          let sounding = hits.filter { $0.voice == voice }.map(\.beat)
+          #expect(sounding.count == beats.count, "\(voice)")
+          #expect(zip(sounding, beats).allSatisfy { abs($0 - $1) < 1e-9 }, "\(voice): \(sounding)")
+      }
   }
   @Test func hatsAreDotsKicksAreShapes() throws {
       #expect(try ring("dnb", .closedHat).style == .dots); #expect(try ring("dnb", .kick).style == .shape)
