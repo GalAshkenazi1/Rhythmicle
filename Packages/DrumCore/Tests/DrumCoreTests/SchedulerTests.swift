@@ -105,13 +105,16 @@ func everyHitComesOutOnceHoweverTheBarIsCut(startBeat: Double) {
     }
 }
 
-@Test func simultaneousEventsAreOrderedByRingThenStep() {
-    // Step 1 pushed late and step 2 pulled early meet at 0.375 beats. The velocity tells them apart.
+@Test(arguments: [Meter(4, 4), Meter(15, 16), Meter(2, 2)])
+func simultaneousEventsAreOrderedByRingThenStep(meter: Meter) {
+    // Step 1 pushed late and step 2 pulled early meet 1.5 steps in. The velocity tells them apart.
     let pair = [Hit(step: 1, velocity: 0.1, offset: 0.25), Hit(step: 2, velocity: 0.2, offset: -0.5)]
     let (plan, song) = bar([Ring(voice: .snare, stepCount: 16, hits: pair + [Hit(step: 8)]),
-                            Ring(voice: .kick, stepCount: 16, hits: [Hit(step: 0)] + pair)], feel: Feel(swing: 0.625))
-    let out = events(plan, 0..<4, song)
-    #expect(out.map(\.beat) == [0, 0.375, 0.375, 0.375, 0.375, 2])
+                            Ring(voice: .kick, stepCount: 16, hits: [Hit(step: 0)] + pair)],
+                           meter: meter, feel: Feel(swing: 0.625))
+    let out = events(plan, 0..<plan.endBeat, song)
+    let length = plan.lengthBeats, together = length * 1.5 / 16
+    #expect(out.map(\.beat) == [0, together, together, together, together, length / 2])
     #expect(out.map(\.ringIndex) == [1, 0, 0, 1, 1, 0])
     #expect(out.map(\.velocity) == [1, 0.1, 0.2, 0.1, 0.2, 1])
 }
@@ -154,13 +157,17 @@ func everyHitComesOutOnceHoweverTheBarIsCut(startBeat: Double) {
     #expect(events(plan, 6..<9, song).map(\.beat) == [6, 7, 8])
 }
 
-@Test func countInFollowsTheMeterUnitAndSplitsCleanly() {
+@Test(arguments: [
+    (Meter(7, 8), [3.5, 4, 4.5, 5, 5.5, 6, 6.5]),
+    (Meter(15, 16), (0..<15).map { 3.5 + Double($0) / 4 }),
+    (Meter(2, 2), [3.5, 5.5]),
+])
+func countInFollowsTheMeterUnitAndSplitsCleanly(meter: Meter, beats: [Double]) {
     let song = Song.blank(name: "T")
-    let plan = BarPlan(barIndex: -2, startBeat: 3.5, boxID: song.boxes[0].id, meter: Meter(7, 8), bpm: 100,
-                       isCountIn: true)
-    let whole = events(plan, 3.5..<7, song)
-    #expect(whole.map(\.beat) == [3.5, 4, 4.5, 5, 5.5, 6, 6.5])
-    #expect(whole.map(\.velocity) == [1, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6])
+    let plan = BarPlan(barIndex: -2, startBeat: 3.5, boxID: song.boxes[0].id, meter: meter, bpm: 100, isCountIn: true)
+    let whole = events(plan, 3.5..<plan.endBeat, song)
+    #expect(whole.map(\.beat) == beats)
+    #expect(whole.map(\.velocity) == [1] + Array(repeating: 0.6, count: beats.count - 1))
     #expect(events(plan, 3.5..<4.5, song) + events(plan, 4.5..<4.6, song) + events(plan, 4.6..<9, song) == whole)
 }
 
@@ -187,14 +194,26 @@ func everyHitComesOutOnceHoweverTheBarIsCut(startBeat: Double) {
     }
 }
 
-@Test func absurdCountInMetersDoNotTrapOrHang() {
+@Test(arguments: [false, true])
+func invalidMetersYieldNothing(isCountIn: Bool) {
+    let (good, song) = bar([full(.kick, 4)])
+    var plan = good
+    plan.isCountIn = isCountIn
+    for meter in [Meter(33, 4), Meter(1_000_000, 4), Meter(.max, 4), Meter(4, 3), Meter(4, 32), Meter(-4, -4)] {
+        plan.meter = meter
+        #expect(events(plan, 0..<4, song).isEmpty)
+        #expect(events(plan, 100..<104, song).isEmpty)
+    }
+}
+
+/// Walking this bar's beats up to the window would take years. A regression shows as a test run that never ends.
+@Test func anEnormousCountInDoesNotHangForAWindowBeyondTheBar() {
     let (good, song) = bar([full(.kick, 4)])
     var plan = good
     plan.isCountIn = true
     plan.meter = Meter(.max, 4)
-    #expect(events(plan, 0..<4, song).count == 4)
-    plan.meter = Meter(-4, -4)
-    #expect(events(plan, 0..<4, song).isEmpty)
+    #expect(events(plan, 1e18..<1e19, song).isEmpty)
+    #expect(events(plan, 1e19..<2e19, song).isEmpty)
 }
 
 @Test(arguments: [Double.nan, .infinity, -.infinity])

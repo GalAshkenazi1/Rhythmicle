@@ -21,5 +21,11 @@ public struct Meter: Codable, Hashable, Sendable, CustomStringConvertible {
 
     public var description: String { "\(beats)/\(unit)" }
 
-    var isValid: Bool { Limits.meterBeats.contains(beats) && Limits.meterUnits.contains(unit) }
+    /// Called on the audio render path, so the units are not kept in a `Set`, which would be allocated on first use.
+    var isValid: Bool {
+        switch unit {
+        case 2, 4, 8, 16: Limits.meterBeats.contains(beats)
+        default: false
+        }
+    }
 }

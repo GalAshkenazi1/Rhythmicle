@@ -15,7 +15,6 @@ enum Limits {
     static let trainerStepBPM = 1.0...10.0
     static let trainerLoops = 1...32
     static let meterBeats = 1...32
-    static let meterUnits: Set<Int> = [2, 4, 8, 16]
 }
 
 extension Comparable {
