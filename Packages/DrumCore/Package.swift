@@ -9,8 +9,7 @@ let package = Package(
         .library(name: "DrumAudio", targets: ["DrumAudio"]),
     ],
     targets: [
-        // Task 8 adds `resources: [.process("Presets/Resources")]` here, once that folder exists.
-        .target(name: "DrumCore"),
+        .target(name: "DrumCore", resources: [.process("Presets/Resources")]),
         .target(name: "DrumAudio", dependencies: ["DrumCore"]),
         .testTarget(name: "DrumCoreTests", dependencies: ["DrumCore"]),
         .testTarget(name: "DrumAudioTests", dependencies: ["DrumAudio", "DrumCore"]),

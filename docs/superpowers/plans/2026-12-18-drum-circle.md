@@ -580,7 +580,7 @@ No code. Done when every verification command prints what's listed.
   Content: exactly the 14 presets of spec §11, in that order, ids `house, reggaeton, boom-bap, trap, dnb, amen,
   funk, rumba-clave, rock, one-drop, son-clave, bossa, bembe, poly-345`. Tints: pick per the colour names in §11.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   ```swift
   @Test func fourteenPresetsInSpecOrder() throws {
       #expect(try PresetLibrary.load().map(\.name) == ["House", "Reggaeton", "Boom bap", "Trap", "Drum and bass",
@@ -631,8 +631,8 @@ No code. Done when every verification command prints what's listed.
       let p = try PresetLibrary.load()[0]; #expect(p.makeSong().id != p.makeSong().id)
   }
   ```
-- [ ] **Step 2: Run** → FAIL. **Step 3: Write JSON + loader** (`Bundle.module`). **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `"Fourteen genre presets"`.
+- [x] **Step 2: Run** → FAIL. **Step 3: Write JSON + loader** (`Bundle.module`). **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `"Fourteen genre presets"`.
 
 ### Task 9: Song storage
 
