@@ -709,7 +709,7 @@ No code. Done when every verification command prints what's listed.
   noise τ 0.6; crash τ 1.0, 1.8 s; cowbell = 587 + 845 Hz squares band-passed τ 0.1; clave = 2.5 kHz sine τ 0.03;
   shaker = high-passed noise, 15 ms attack, τ 0.04; click = 1.5 kHz sine 15 ms. Every sample normalised to peak 0.9.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   ```swift
   @Test func synthKitHasEveryRole() { let k = SynthKit.make(sampleRate: 48_000)
       for r in VoiceRole.allCases { #expect(k.samples[r] != nil, "\(r)") } }
@@ -732,11 +732,11 @@ No code. Done when every verification command prints what's listed.
       for role in VoiceRole.allCases where role != .kick { #expect(r.sample(for: role) == synth.samples[role], "\(role)") }
   }
   ```
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [ ] **Step 5: Listen once (owner):** write each sample to a WAV with a throwaway helper outside the repository and hand
   them to the owner. Check level, length and spectrum by measurement first; adjust recipes the owner calls broken. This
   step does not block the next tasks.
-- [ ] **Step 6: Commit** `"Synth kit"`.
+- [x] **Step 6: Commit** `"Synth kit"`.
 
 ### Task 11: Lock-free queue and position mailbox
 
