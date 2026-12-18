@@ -231,9 +231,9 @@ No code. Done when every verification command prints what's listed.
     var tempoTrainer = TempoTrainer(); var updatedAt: Date; func box(_ id: UUID) -> Box?;
     static func blank(name: String) -> Song /* one 4/4 box "A", rings kick/snare/closedHat at 16 steps, bpm 100,
     chain [A×1] */ }`
-  - `enum ValidationIssue: Equatable { case bpmOutOfRange, noBoxes, tooManyBoxes, tooManyRings(boxID: UUID),
+  - `enum ValidationIssue: Equatable { case bpmOutOfRange, noBoxes, tooManyBoxes, noRings(boxID: UUID), tooManyRings(boxID: UUID),
     stepCountOutOfRange(boxID: UUID), chainReferencesMissingBox(UUID), repeatsOutOfRange, countInOutOfRange,
-    swingOutOfRange(boxID: UUID), badMeter(boxID: UUID) }`; `extension Song { func validate() -> [ValidationIssue] }`
+    swingOutOfRange(boxID: UUID), humanizeOutOfRange(boxID: UUID), tempoTrainerOutOfRange, badMeter(boxID: UUID) }`; `extension Song { func validate() -> [ValidationIssue] }`
 
 - [x] **Step 1: Write the failing tests**
   ```swift

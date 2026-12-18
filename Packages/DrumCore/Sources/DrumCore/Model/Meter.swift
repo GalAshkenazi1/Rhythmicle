@@ -16,7 +16,7 @@ public struct Meter: Codable, Hashable, Sendable, CustomStringConvertible {
         guard isValid else { return nil }
     }
 
-    /// Bar length in beats, where a beat is always a quarter note.
+    /// Bar length in quarter notes.
     public var quarterNotesPerBar: Double { Double(beats) * 4 / Double(unit) }
 
     public var description: String { "\(beats)/\(unit)" }

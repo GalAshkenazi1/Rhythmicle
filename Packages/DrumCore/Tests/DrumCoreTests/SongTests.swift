@@ -68,7 +68,9 @@ import Testing
     #expect(issues { $0.bpm = .nan } == [.bpmOutOfRange])
     #expect(issues { $0.boxes[0].bpmOverride = 301 } == [.bpmOutOfRange])
     #expect(issues { $0.boxes = []; $0.chain = [] } == [.noBoxes])
-    #expect(issues { s in s.boxes += (0..<16).map { _ in Box(name: "B", meter: Meter(4, 4), rings: []) } } == [.tooManyBoxes])
+    #expect(issues { s in
+        s.boxes += (0..<16).map { _ in Box(name: "B", meter: Meter(4, 4), rings: [Ring(voice: .kick, stepCount: 4)]) }
+    } == [.tooManyBoxes])
     #expect(issues { $0.chain[0].boxID = missing } == [.chainReferencesMissingBox(missing)])
     #expect(issues { $0.chain[0].repeats = 0 } == [.repeatsOutOfRange])
     #expect(issues { $0.chain[0].repeats = 17 } == [.repeatsOutOfRange])
@@ -82,7 +84,42 @@ import Testing
         return s.validate()
     }
     #expect(boxIssues { $0.rings = (0..<9).map { _ in Ring(voice: .kick, stepCount: 4) } } == [.tooManyRings(boxID: box.id)])
+    #expect(boxIssues { $0.rings = [] } == [.noRings(boxID: box.id)])
     #expect(boxIssues { $0.feel.swing = 0.76 } == [.swingOutOfRange(boxID: box.id)])
     #expect(boxIssues { $0.meter = Meter(4, 3) } == [.badMeter(boxID: box.id)])
     #expect(boxIssues { $0.meter = Meter(0, 4) } == [.badMeter(boxID: box.id)])
+}
+
+@Test func validationChecksHumanize() {
+    let valid = Song.blank(name: "T")
+    let issue = ValidationIssue.humanizeOutOfRange(boxID: valid.boxes[0].id)
+    for (value, expected) in [(0.0, []), (1.0, []), (-0.01, [issue]), (1.01, [issue]), (.nan, [issue])] {
+        var timing = valid
+        timing.boxes[0].feel.humanizeTiming = value
+        #expect(timing.validate() == expected, "timing \(value)")
+        var velocity = valid
+        velocity.boxes[0].feel.humanizeVelocity = value
+        #expect(velocity.validate() == expected, "velocity \(value)")
+    }
+}
+
+@Test func validationChecksTempoTrainerEvenWhenOff() {
+    func issues(_ trainer: TempoTrainer) -> [ValidationIssue] {
+        var s = Song.blank(name: "T")
+        s.tempoTrainer = trainer
+        return s.validate()
+    }
+    for isOn in [false, true] {
+        #expect(issues(TempoTrainer(isOn: isOn, stepBPM: 1, everyLoops: 1, targetBPM: 30)).isEmpty)
+        #expect(issues(TempoTrainer(isOn: isOn, stepBPM: 10, everyLoops: 32, targetBPM: 300)).isEmpty)
+        for step in [0.9, 10.1, .nan] {
+            #expect(issues(TempoTrainer(isOn: isOn, stepBPM: step)) == [.tempoTrainerOutOfRange], "step \(step)")
+        }
+        for loops in [0, 33] {
+            #expect(issues(TempoTrainer(isOn: isOn, everyLoops: loops)) == [.tempoTrainerOutOfRange], "loops \(loops)")
+        }
+        for target in [29.9, 300.1, .nan] {
+            #expect(issues(TempoTrainer(isOn: isOn, targetBPM: target)) == [.tempoTrainerOutOfRange], "target \(target)")
+        }
+    }
 }

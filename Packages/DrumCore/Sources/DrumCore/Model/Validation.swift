@@ -11,6 +11,9 @@ enum Limits {
     static let velocity = 0.05...1.0
     static let offset = -0.5...(0.5.nextDown)
     static let swing = 0.5...0.75
+    static let humanize = 0.0...1.0
+    static let trainerStepBPM = 1.0...10.0
+    static let trainerLoops = 1...32
     static let meterBeats = 1...32
     static let meterUnits: Set<Int> = [2, 4, 8, 16]
 }
@@ -26,12 +29,16 @@ public enum ValidationIssue: Codable, Hashable, Sendable {
     case bpmOutOfRange
     case noBoxes
     case tooManyBoxes
+    case noRings(boxID: UUID)
     case tooManyRings(boxID: UUID)
     case stepCountOutOfRange(boxID: UUID)
     case chainReferencesMissingBox(UUID)
     case repeatsOutOfRange
     case countInOutOfRange
     case swingOutOfRange(boxID: UUID)
+    case humanizeOutOfRange(boxID: UUID)
+    /// Reported even while the trainer is off, because it can be switched on later.
+    case tempoTrainerOutOfRange
     case badMeter(boxID: UUID)
 }
 
@@ -43,12 +50,21 @@ extension Song {
         let tempos = [bpm] + boxes.compactMap(\.bpmOverride)
         if !tempos.allSatisfy(Limits.bpm.contains) { issues.append(.bpmOutOfRange) }
         if !Limits.countInBars.contains(countInBars) { issues.append(.countInOutOfRange) }
+        if !Limits.trainerStepBPM.contains(tempoTrainer.stepBPM)
+            || !Limits.trainerLoops.contains(tempoTrainer.everyLoops)
+            || !Limits.bpm.contains(tempoTrainer.targetBPM) {
+            issues.append(.tempoTrainerOutOfRange)
+        }
         if boxes.isEmpty { issues.append(.noBoxes) }
         if boxes.count > Limits.maxBoxes { issues.append(.tooManyBoxes) }
 
         for box in boxes {
             if !box.meter.isValid { issues.append(.badMeter(boxID: box.id)) }
             if !Limits.swing.contains(box.feel.swing) { issues.append(.swingOutOfRange(boxID: box.id)) }
+            if ![box.feel.humanizeTiming, box.feel.humanizeVelocity].allSatisfy(Limits.humanize.contains) {
+                issues.append(.humanizeOutOfRange(boxID: box.id))
+            }
+            if box.rings.isEmpty { issues.append(.noRings(boxID: box.id)) }
             if box.rings.count > Limits.maxRings { issues.append(.tooManyRings(boxID: box.id)) }
             // Ring clamps its step count, so this only fires if that invariant is ever broken.
             if !box.rings.allSatisfy({ Limits.stepCount.contains($0.stepCount) }) {
