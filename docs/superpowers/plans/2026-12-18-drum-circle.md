@@ -198,20 +198,18 @@ No code. Done when every verification command prints what's listed.
   `test-app.sh`: `xcodegen generate && xcodebuild test -project DrumCircle.xcodeproj -scheme DrumCircle
   -destination "platform=iOS Simulator,name=$(cat scripts/sim-name.txt)"`. Put an iPad name from
   `xcrun simctl list devices available` in `sim-name.txt`. `chmod +x scripts/*.sh`.
-- [ ] **Step 8: Write the failing UI smoke test**
+- [x] **Step 8: Write the failing UI smoke test**
   ```swift
-  func testMainAreasExist() {
-      let app = XCUIApplication(); app.launch()
-      for label in ["Boxes", "Library", "Tap pad"] {
-          XCTAssertTrue(app.buttons[label].firstMatch.waitForExistence(timeout: 10), label)
-      }
-      XCTAssertTrue(app.staticTexts["Circle"].exists)
-      XCTAssertTrue(app.staticTexts["Rings"].exists)
-  }
+  @MainActor func testMainAreasShowTogetherInLandscape()   // Boxes, Library, Tap pad, Circle, Rings all hittable
+  @MainActor func testCircleIsNotCoveredInPortrait()       // Circle hittable; sidebar starts closed, its button opens it
   ```
-- [ ] **Step 9: Implement** `DrumCircleApp` showing `PadRoot` as described under Interfaces (Tap pad symbol
-  `hand.tap`; the circle is the column shown first in a narrow window). Run `./scripts/test-app.sh` → PASS.
-- [ ] **Step 10: Screenshot** the app in the simulator with XcodeBuildMCP; confirm the sidebar, circle and inspector
+  Each sets `XCUIDevice.shared.orientation` before launching, attaches a full-screen screenshot (`.keepAlways`) and
+  goes back to portrait afterwards.
+- [x] **Step 9: Implement** `DrumCircleApp` showing `PadRoot` as described under Interfaces (Tap pad symbol
+  `hand.tap`; the circle is the column shown first in a narrow window, and the rings panel starts closed there). The
+  `.inspector` goes around the split view: inside the detail column it removes the button that opens the sidebar in
+  portrait. Run `./scripts/test-app.sh` → PASS.
+- [x] **Step 10: Screenshot** the app in the simulator with XcodeBuildMCP; confirm the sidebar, circle and inspector
   show together in landscape.
 - [x] **Step 11: Commit** `git add -A && git commit -m "Skeleton: package, XcodeGen app, test scripts"`.
 

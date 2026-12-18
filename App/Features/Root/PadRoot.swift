@@ -8,11 +8,19 @@ struct PadRoot: View {
         case library = "Library"
     }
 
-    @State private var columnVisibility = NavigationSplitViewVisibility.all
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Automatic keeps the sidebar open in landscape and closed in portrait, where it would cover the circle.
+    @State private var columnVisibility = NavigationSplitViewVisibility.automatic
     @State private var compactColumn = NavigationSplitViewColumn.detail
     @State private var sidebarArea = SidebarArea.boxes
     @State private var isInspectorShown = true
+    /// In a compact window the inspector is a sheet over the circle, so there it waits to be asked for.
+    @State private var isInspectorSheetShown = false
     @State private var isTapPadShown = false
+
+    private var showsRings: Binding<Bool> {
+        sizeClass == .compact ? $isInspectorSheetShown : $isInspectorShown
+    }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
@@ -27,13 +35,14 @@ struct PadRoot: View {
             .navigationSplitViewColumnWidth(320)
         } detail: {
             Text("Circle")
-                .inspector(isPresented: $isInspectorShown) {
-                    Text("Rings")
-                }
                 .toolbar {
                     Button("Tap pad", systemImage: "hand.tap") { isTapPadShown = true }
-                    Button("Show rings", systemImage: "sidebar.trailing") { isInspectorShown.toggle() }
+                    Button("Show rings", systemImage: "sidebar.trailing") { showsRings.wrappedValue.toggle() }
                 }
+        }
+        // Around the split view, not inside the detail column: there it takes away the button that opens the sidebar.
+        .inspector(isPresented: showsRings) {
+            Text("Rings")
         }
         .sheet(isPresented: $isTapPadShown) {
             Text("Tap pad")
