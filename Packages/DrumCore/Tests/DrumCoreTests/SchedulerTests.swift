@@ -139,7 +139,7 @@ func simultaneousEventsAreOrderedByRingThenStep(meter: Meter) {
                                    feel: feel, barIndex: 3, bpm: 90)
     #expect(events(plan, 12..<16, song).filter { $0.voice == .snare } == [
         ScheduledEvent(beat: 12 + expected.beat, voice: .snare, gain: Loudness.gain(velocity: expected.velocity),
-                       velocity: expected.velocity, ringIndex: 1)])
+                       velocity: expected.velocity, ringIndex: 1, step: 1)])
 }
 
 @Test func mutedRingsAreSilent() {

@@ -7,16 +7,19 @@ public struct ScheduledEvent: Equatable, Sendable {
     public var velocity: Double
     /// Index into `Box.rings`, or `countInRingIndex` for a count-in click.
     public var ringIndex: Int
+    /// The step of the ring, or which beat of the bar a count-in click is on.
+    public var step: Int
 
     /// Count-in clicks belong to no ring.
     public static let countInRingIndex = -1
 
-    public init(beat: Double, voice: VoiceRole, gain: Float, velocity: Double, ringIndex: Int) {
+    public init(beat: Double, voice: VoiceRole, gain: Float, velocity: Double, ringIndex: Int, step: Int = 0) {
         self.beat = beat
         self.voice = voice
         self.gain = gain
         self.velocity = velocity
         self.ringIndex = ringIndex
+        self.step = step
     }
 }
 
@@ -49,7 +52,7 @@ public enum Scheduler {
             let played = Humanizer.apply(to: hit, feel: box.feel, barIndex: plan.barIndex, bpm: plan.bpm)
             guard let beat = absoluteBeat(played.beat, in: plan), window.contains(beat) else { return }
             out.append(ScheduledEvent(beat: beat, voice: played.voice, gain: Loudness.gain(velocity: played.velocity),
-                                      velocity: played.velocity, ringIndex: played.ringIndex))
+                                      velocity: played.velocity, ringIndex: played.ringIndex, step: played.step))
             sinkLast(of: &out, downTo: first)
         }
     }
@@ -63,7 +66,7 @@ public enum Scheduler {
             if beat >= window.lowerBound {
                 let velocity = index == 0 ? 1.0 : 0.6
                 out.append(ScheduledEvent(beat: beat, voice: .click, gain: Loudness.gain(velocity: velocity),
-                                          velocity: velocity, ringIndex: ScheduledEvent.countInRingIndex))
+                                          velocity: velocity, ringIndex: ScheduledEvent.countInRingIndex, step: index))
             }
             index += 1
         }

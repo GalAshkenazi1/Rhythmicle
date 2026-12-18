@@ -42,7 +42,8 @@ Sessions and checkpoints: `docs/META_PLAN.md`.
 - Commit after every green step that says "Commit". Never commit `*.xcodeproj` (generated) — it's in `.gitignore`.
 
 Commands used throughout (created in Task 1):
-- Core tests: `./scripts/test-core.sh [--filter Name]` → wraps `swift test --package-path Packages/DrumCore`.
+- Core tests: `./scripts/test-core.sh [--filter Name]` → wraps `swift test --package-path Packages/DrumCore`. Without
+  arguments it also runs the render allocation tests in a release build.
 - App build + tests: `./scripts/test-app.sh` → `xcodegen generate` then `xcodebuild test` on the iPad simulator
   named in `scripts/sim-name.txt`. Task 21 adds the iPhone and Task 21a the Mac:
   `./scripts/test-app.sh [ipad|iphone|mac]`, all of them when none is named.
@@ -440,7 +441,8 @@ No code. Done when every verification command prints what's listed.
     var bpm: Double; var isCountIn: Bool; var lengthBeats: Double { meter.quarterNotesPerBar };
     var endBeat: Double { startBeat + lengthBeats } }` — count-in bars have negative `barIndex` (−2, −1).
   - `struct ScheduledEvent: Equatable, Sendable { var beat: Double /* absolute */; var voice: VoiceRole;
-    var gain: Float; var velocity: Double; var ringIndex: Int; static let countInRingIndex = -1 }`
+    var gain: Float; var velocity: Double; var ringIndex: Int; var step: Int;
+    static let countInRingIndex = -1 }`
     (`ringIndex` of a count-in click is `countInRingIndex`)
   - `enum Scheduler { static func events(for plan: BarPlan, in window: Range<Double>, song: Song,
     into out: inout ContiguousArray<ScheduledEvent>) }` — **appends**; caller clears. Count-in plans emit `.click` on
@@ -797,8 +799,8 @@ No code. Done when every verification command prints what's listed.
       public var canReplaceKit: Bool { get }       // false while voices still play from the previous kit
       // Called on the render thread with a song or kit the renderer (and its Transport) no longer needs, so the bridge can
       // release it elsewhere (Task 13). Without a sink the value is simply dropped.
-      public var retireSong: ((Song) -> Void)?
-      public var retireKit: ((ResolvedKit) -> Void)?
+      public var retireSong: ((consuming Song) -> Void)?
+      public var retireKit: ((consuming ResolvedKit) -> Void)?
       public func handle(_ command: TransportCommand)
       public func render(frameCount: Int, into out: UnsafeMutablePointer<Float>, hostTimeSeconds: Double = 0)
       public private(set) var position: PlaybackPosition
@@ -828,7 +830,7 @@ No code. Done when every verification command prints what's listed.
     the new song, the rest of its bar comes from the old song, which is retired at the bar line.
   - `replaceKit` → new hits use the new kit; voices already sounding finish from the old one, which is retired when its
     last voice ends.
-- [ ] **Step 1: Write the failing tests** (all at 48 kHz with `ImpulseKit`, songs with `countInBars = 0` unless stated; helper `renderFrames(_ r: Renderer,
+- [x] **Step 1: Write the failing tests** (all at 48 kHz with `ImpulseKit`, songs with `countInBars = 0` unless stated; helper `renderFrames(_ r: Renderer,
   total: Int, block: Int) -> [Float]`; helper `onsets(_ x: [Float]) -> [Int]` = indices where `x[i] != 0`)
   ```swift
   @Test func kickOnOneAndThree()         // 120 BPM 4/4, kick steps 0,8, countIn 0 → onsets over 96_000 frames == [0, 48_000]
@@ -860,17 +862,18 @@ No code. Done when every verification command prints what's listed.
   @Test func replacedSongsAndKitsAreRetiredOnce()
   ```
   Fill every body with exact `#expect`s on frame indices as listed.
-- [ ] **Step 2: Run** `./scripts/test-core.sh --filter RendererTests` → FAIL.
-- [ ] **Step 3: Implement `VoicePool`** (fixed array of `maxVoices` slots: role, sample reference index, read
+- [x] **Step 2: Run** `./scripts/test-core.sh --filter RendererTests` → FAIL.
+- [x] **Step 3: Implement `VoicePool`** (fixed array of `maxVoices` slots: role, sample reference index, read
   position, gain, fade) and **`Renderer`**. Pre-size the event buffer (`reserveCapacity(1024)`) and pool in `init`.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Allocation check:** add `renderDoesNotAllocate`, run in a release build by
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Allocation check:** add `renderDoesNotAllocate`, run in a release build by
   `./scripts/test-core.sh` as a second, filtered step. Count `malloc` calls made on the render thread with a hook (no
   thread-local storage inside it); `blocks_in_use` would miss an allocation freed again. Busy song (8 rings, 32 steps,
   humanize on), 10 s in 256-frame blocks, including the first block and `.start`, `.queue`, `.setMode`, `replaceSong`
   and `replaceKit` with sinks set → 0. Also decide here how the package is optimised in Debug app builds, so that playing
-  from Xcode does not allocate either.
-- [ ] **Step 6: Commit** `"Sample-accurate renderer"`.
+  from Xcode does not allocate either. *Decided:* `Package.swift` compiles both targets with `-O` in debug builds, and
+  without run-time exclusivity checks in all builds, because those allocate at their first use on each thread.
+- [x] **Step 6: Commit** `"Sample-accurate renderer"`.
 
 ### Task 13: Render bridge and the iOS audio engine
 
@@ -911,6 +914,8 @@ No code. Done when every verification command prints what's listed.
 - Bridge rules: commands, songs, kits travel in `SPSCQueue`s (capacities 64/8/4); the render thread pops them at the
   start of each block and applies them; the renderer's retire sinks push what it no longer needs into `retired` queues so
   deallocation happens on the main thread (`drainRetired()` from a 0.1 s main-thread timer in `EngineController`). The
+  sinks get the last reference; they must pass it on with `consume`, and `SPSCQueue.push` must take its element as
+  `consuming`, or the render thread can still end up freeing it. Within a block, apply new songs before commands. The
   render thread takes a new song or kit only when the retired queue has room for the old one (and `canReplaceKit`).
   When a queue is full, the main thread keeps the latest song or kit as *pending* and sends it at the next drain or
   publish, so dragging never loses the last edit. Position written to the
