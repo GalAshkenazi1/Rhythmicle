@@ -235,7 +235,7 @@ No code. Done when every verification command prints what's listed.
     stepCountOutOfRange(boxID: UUID), chainReferencesMissingBox(UUID), repeatsOutOfRange, countInOutOfRange,
     swingOutOfRange(boxID: UUID), badMeter(boxID: UUID) }`; `extension Song { func validate() -> [ValidationIssue] }`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   ```swift
   @Test func meterBarLength() {
       #expect(Meter(4, 4).quarterNotesPerBar == 4)
@@ -292,13 +292,13 @@ No code. Done when every verification command prints what's listed.
       #expect(Song.blank(name: "ok").validate().isEmpty)
   }
   ```
-- [ ] **Step 2: Run** `./scripts/test-core.sh --filter "MeterTests|RingTests|SongTests"` → FAIL (types missing).
-- [ ] **Step 3: Implement the types.** Decode `style`, `tint`, `isMuted`, `isSoloed` with `decodeIfPresent` and
+- [x] **Step 2: Run** `./scripts/test-core.sh --filter "MeterTests|RingTests|SongTests"` → FAIL (types missing).
+- [x] **Step 3: Implement the types.** Decode `style`, `tint`, `isMuted`, `isSoloed` with `decodeIfPresent` and
   defaults, so hand-written JSON may omit them. Remap rule (spec §5): `new = Int((Double(step) / Double(old) * Double(n)).rounded()) % n`;
   on collision keep the higher velocity; offsets reset to 0. Ring `init` sorts, de-duplicates (keep louder) and clamps.
   Validation ranges from Global Constraints; meter valid when beats 1…32 and unit ∈ {2,4,8,16}.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `git commit -am "Model types with remap and validation"` (add new files first).
+- [x] **Step 4: Run** → PASS.
+- [x] **Step 5: Commit** `git commit -am "Model types with remap and validation"` (add new files first).
 
 ### Task 3: Hit timing — positions, swing, micro-timing, polyrhythm
 

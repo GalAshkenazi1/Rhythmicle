@@ -1,0 +1,66 @@
+import Foundation
+
+/// The ranges from the spec, shared by clamping and validation.
+enum Limits {
+    static let bpm = 30.0...300.0
+    static let stepCount = 2...32
+    static let maxRings = 8
+    static let maxBoxes = 16
+    static let repeats = 1...16
+    static let countInBars = 0...2
+    static let velocity = 0.05...1.0
+    static let offset = -0.5...(0.5.nextDown)
+    static let swing = 0.5...0.75
+    static let meterBeats = 1...32
+    static let meterUnits: Set<Int> = [2, 4, 8, 16]
+}
+
+extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
+    }
+}
+
+public enum ValidationIssue: Codable, Hashable, Sendable {
+    /// The song's tempo or a box's override.
+    case bpmOutOfRange
+    case noBoxes
+    case tooManyBoxes
+    case tooManyRings(boxID: UUID)
+    case stepCountOutOfRange(boxID: UUID)
+    case chainReferencesMissingBox(UUID)
+    case repeatsOutOfRange
+    case countInOutOfRange
+    case swingOutOfRange(boxID: UUID)
+    case badMeter(boxID: UUID)
+}
+
+extension Song {
+    /// Everything that makes this song unplayable as it stands; empty for a good song.
+    public func validate() -> [ValidationIssue] {
+        var issues: [ValidationIssue] = []
+
+        let tempos = [bpm] + boxes.compactMap(\.bpmOverride)
+        if !tempos.allSatisfy(Limits.bpm.contains) { issues.append(.bpmOutOfRange) }
+        if !Limits.countInBars.contains(countInBars) { issues.append(.countInOutOfRange) }
+        if boxes.isEmpty { issues.append(.noBoxes) }
+        if boxes.count > Limits.maxBoxes { issues.append(.tooManyBoxes) }
+
+        for box in boxes {
+            if !box.meter.isValid { issues.append(.badMeter(boxID: box.id)) }
+            if !Limits.swing.contains(box.feel.swing) { issues.append(.swingOutOfRange(boxID: box.id)) }
+            if box.rings.count > Limits.maxRings { issues.append(.tooManyRings(boxID: box.id)) }
+            // Ring clamps its step count, so this only fires if that invariant is ever broken.
+            if !box.rings.allSatisfy({ Limits.stepCount.contains($0.stepCount) }) {
+                issues.append(.stepCountOutOfRange(boxID: box.id))
+            }
+        }
+
+        let boxIDs = Set(boxes.map(\.id))
+        for entry in chain where !boxIDs.contains(entry.boxID) {
+            issues.append(.chainReferencesMissingBox(entry.boxID))
+        }
+        if !chain.allSatisfy({ Limits.repeats.contains($0.repeats) }) { issues.append(.repeatsOutOfRange) }
+        return issues
+    }
+}
