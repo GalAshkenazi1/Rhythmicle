@@ -1081,7 +1081,7 @@ No code. Done when every verification command prints what's listed.
 - Produces:
   ```swift
   public struct CircleLayout: Sendable {
-      public init(size: CGSize, ringCount: Int, outerInset: CGFloat = 24, innerRadiusFraction: CGFloat = 0.28)
+      public init(size: CGSize, ringCount: Int, outerInset: CGFloat? = nil, innerRadiusFraction: CGFloat = 0.28)   // nil = min(w,h)/12
       public var center: CGPoint { get }
       public func radius(forRing index: Int) -> CGFloat                 // 0 = outermost
       public func point(ring: Int, position: Double, stepCount: Int) -> CGPoint   // position in steps (offsets allowed)
@@ -1091,7 +1091,8 @@ No code. Done when every verification command prints what's listed.
       public static func angle(beatInBar: Double, barLength: Double) -> Double   // radians, 0 = 12 o'clock, clockwise
   }
   ```
-  Radii: outer = `min(w,h)/2 − outerInset`; rings evenly spaced from there to `outer × innerRadiusFraction`, but never more
+  The default inset, a sixth of half the shorter side, leaves room for the ticks, the comet with its glow (1.2 × outer) and the
+  rim tap; with 24 pt the screen edge cut the comet off. Radii: outer = `min(w,h)/2 − outerInset`; rings evenly spaced from there to `outer × innerRadiusFraction`, but never more
   than `0.24 × outer` apart, which matches the mock-up (question 18b; the owner may change it); one ring → outer.
   Hit test: nearest ring whose radius is within `max(tolerance, spacing/2)`; step = `round(angleFraction × N) mod N`;
   `nil` inside the innermost ring's radius minus tolerance or outside outer + tolerance. `stepOutside` starts exactly where
@@ -1100,7 +1101,8 @@ No code. Done when every verification command prints what's listed.
   `quarterIsThreeOClock` (step 4 of 16 → x == center.x + r), `hitTestFindsStep` (round-trip `point` → `hitTest` for
   every step of rings with 3, 16, 32 steps on a 350×350 layout with 4 rings), `centreTapIsNil`,
   `tapBetweenRingsPicksNearer`, `playheadAngle` (`angle(1, 4) == .pi/2`), `ringGapIsLimited` (2 rings → 0.24 × outer apart; 8 rings → innermost at
-  0.28 × outer), `tapOutsideFindsTheStep` (beyond the tolerance → step, on the ring → nil).
+  0.28 × outer), `tapOutsideFindsTheStep` (beyond the tolerance → step, on the ring → nil),
+  `defaultInsetLeavesRoomForTheComet` (820 × 820 → outer ≈ 341.7, and 1.2 × outer fits the view).
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS. **Step 5: Commit** `"Circle geometry"`.
 
 ### Task 17: Circle screen (editor)
@@ -1151,7 +1153,7 @@ No code. Done when every verification command prints what's listed.
   `Canvas`, following spec §8 "Circle drawing rules": background `Theme.background(tint:)`; bezel ticks; per ring
   (outermost first): track circle (selected ring brighter), faint empty-step ticks, then by `ring.style` — `.shape`:
   polygon through hit positions (fill ~12 %, stroke bright; 2 hits = line, 1 hit = dot) plus hit dots; `.dots`: hit
-  dots only. Sizes, opacities and timings come from `docs/design/visual-system.md`. Hit dot opacity `0.35 + 0.65·v` with a soft
+  dots only. Sizes, opacities and timings come from `docs/design/visual-system.md`. Hit dot opacity `0.35 + 0.65·v`, never under 0.45, with a soft
   halo. Playhead from `CircleLayout.angle` using `heard.beatInBar` and `heard.barLength`: centre line + comet head
   with a short trailing arc on the bezel. Flares/ripples: a hit whose angle the playhead passed < 250 ms ago draws
   an expanding, fading ring (radius +0…18 pt) and a brighter dot — computed from the position, no stored animation
@@ -1160,6 +1162,8 @@ No code. Done when every verification command prints what's listed.
   selected ring (`stepOutside`; question 18a, the owner may change it); with `velocityMode`, `DragGesture` starting on a hit changes
   velocity by −0.005 per point of vertical travel (up = louder). VoiceOver: each ring is an accessibility element
   "Snare, 16 steps, hits on 5 and 13" with adjustable actions to move a cursor step and toggle.
+  **Step cursor:** visible previous, toggle and next buttons (44 pt) for the selected ring, with its cursor step marked on the
+  circle: the precise way in when steps are too close for a finger, also without VoiceOver.
   In portrait the inspector starts closed, so that the circle gets the full width.
   `RingLaneList` (shown in `PadRoot`'s inspector): rows per mock-up; long-press menu: voice picker, Style (Shape / Dots), solo, delete; "Add ring"
   button (hidden at 8). Title block: song name in display type + genre/box line. **Box strip** under the circle:

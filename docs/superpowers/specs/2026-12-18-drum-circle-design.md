@@ -74,7 +74,8 @@ Anti-goals (would be a failure even if it "works")
   bar, so step *i* of *N* sits at `i/N` of the bar → polyrhythm comes free.
 - **Hit**: `step`, `velocity` 0.05–1.0 (default 1.0 = "on"), `offset` −0.5…<0.5 of a step (micro-timing, only set by
   the tap pad with snapping off).
-- **Velocity → loudness**: gain = velocity². On screen, velocity is the dot's **brightness** (opacity 0.35 + 0.65·v).
+- **Velocity → loudness**: gain = velocity². On screen, velocity is the dot's **brightness** (opacity 0.35 + 0.65·v, never under 0.45, so that the
+  quietest hit still stands out from an empty step).
 - **Swing** 50–75 % (50 = straight, 66.7 ≈ triplet shuffle). Applies only to rings with an even step count: odd steps
   move later by `(2·swing − 1) × stepLength`.
 - **Humanize** — two sliders 0–100 %: timing jitter up to ±20 ms, velocity jitter up to ±0.30 (clamped 0.05–1.0).
