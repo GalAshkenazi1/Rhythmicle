@@ -12,6 +12,7 @@ Last updated: 20 December 2026
 | 14 | Try the sound, the circle and the boxes on the iPad | **Yes, for finishing Sessions 2, 3a and 3b.** Not for building | Now |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
 | 17 | Cut the silence at the start of imported samples? | No | Session 3b |
+| 21 | What should the tempo trainer do if you change things while it runs? | No | Any time |
 
 ### 14. Try the sound, the circle and the boxes on the iPad
 **Blocking progress?** Yes, for finishing Sessions 2, 3a and 3b. Building the next parts carries on.
@@ -96,6 +97,18 @@ so it would always play late.
 `listen/your-samples/dnb-with-your-samples.wav` is the Drum and bass preset played with your kick, snare and hat.
 
 **Default:** a.
+
+**Your answer:**
+
+### 21. What should the tempo trainer do if you change things while it runs?
+**Blocking progress?** No. I build option a.
+
+Say the trainer has already added 20 BPM. Then you raise the song's tempo, or switch the trainer off, while it plays.
+
+- **a) Keep the 20 extra BPM until you press stop (default).** The beat never suddenly slows down. It can go past the trainer's
+  target, and the card then shows the tempo you really hear.
+- **b) Follow the change at the next bar.** It never goes past the target, and switching the trainer off goes back to the
+  song's own tempo.
 
 **Your answer:**
 
