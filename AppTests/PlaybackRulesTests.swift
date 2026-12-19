@@ -5,22 +5,35 @@ import Testing
     private let speaker = AudioOutput(devices: ["speaker"], sampleRate: 48_000)
     private let headphones = AudioOutput(devices: ["bluetooth"], sampleRate: 44_100)
 
-    @Test func lostOutputStops() {
-        #expect(PlaybackRules.reaction(outputLost: true, before: headphones, now: speaker, engineRuns: false) == .stop)
-        #expect(PlaybackRules.reaction(outputLost: true, before: speaker, now: speaker, engineRuns: true) == .stop)
+    private func reaction(_ now: AudioOutput, _ engine: PlaybackRules.EngineState,
+                          isPlaying: Bool) -> PlaybackRules.Reaction {
+        PlaybackRules.reaction(before: speaker, now: now, engine: engine, isPlaying: isPlaying)
     }
 
-    @Test func otherChangesRebuild() {
+    @Test func changesRebuildWhilePlaying() {
         let faster = AudioOutput(devices: speaker.devices, sampleRate: 96_000)
-        for new in [headphones, faster] {
-            #expect(PlaybackRules.reaction(outputLost: false, before: speaker, now: new, engineRuns: true) == .rebuild)
-        }
-        // The system has stopped the engine, even if the output looks the same.
-        #expect(PlaybackRules.reaction(outputLost: false, before: speaker, now: speaker, engineRuns: false) == .rebuild)
+        #expect(reaction(headphones, .running, isPlaying: true) == .rebuild)
+        #expect(reaction(faster, .running, isPlaying: true) == .rebuild)
+        // Even if the output looks the same.
+        #expect(reaction(speaker, .stoppedBySystem, isPlaying: true) == .rebuild)
+    }
+
+    @Test func changesOnlyDiscardTheEngineWhileStopped() {
+        #expect(reaction(headphones, .running, isPlaying: false) == .discard)
+        #expect(reaction(headphones, .idle, isPlaying: false) == .discard)
+        #expect(reaction(speaker, .stoppedBySystem, isPlaying: false) == .discard)
     }
 
     @Test func noChangeIsIgnored() {
-        #expect(PlaybackRules.reaction(outputLost: false, before: speaker, now: speaker, engineRuns: true) == .ignore)
+        #expect(reaction(speaker, .running, isPlaying: true) == .ignore)
+        #expect(reaction(speaker, .idle, isPlaying: false) == .ignore)
+    }
+
+    @Test func anUnexplainedDeviceNeedsMorePatience() {
+        let long = PlaybackRules.patience(deviceChanged: true, isExplained: false)
+        #expect(long > .seconds(1))
+        #expect(PlaybackRules.patience(deviceChanged: true, isExplained: true) < long)
+        #expect(PlaybackRules.patience(deviceChanged: false, isExplained: false) < long)
     }
 
     @Test func onlyTheDeviceInUseCanBeLost() {
@@ -34,12 +47,17 @@ import Testing
     }
 
     @Test func resumesOnlyWhenAllAgree() {
-        func resumes(_ wasPlaying: Bool, _ lost: Bool, _ allowed: Bool) -> Bool {
-            PlaybackRules.resumesAfterInterruption(wasPlaying: wasPlaying, outputLost: lost, systemAllows: allowed)
+        func resumes(_ wasPlaying: Bool, _ lost: Bool, _ allowed: Bool, after seconds: Int = 20,
+                     stayedInFront: Bool = false) -> Bool {
+            PlaybackRules.resumesAfterInterruption(wasPlaying: wasPlaying, outputLost: lost, systemAllows: allowed,
+                                                   lasted: .seconds(seconds), stayedInFront: stayedInFront)
         }
         #expect(resumes(true, false, true))
         #expect(!resumes(false, false, true))
         #expect(!resumes(true, true, true))
         #expect(!resumes(true, false, false))
+        // Reported late, when the user opens the app again.
+        #expect(!resumes(true, false, true, after: 3_600))
+        #expect(resumes(true, false, true, after: 3_600, stayedInFront: true))
     }
 }

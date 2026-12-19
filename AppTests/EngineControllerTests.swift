@@ -6,20 +6,30 @@ import Synchronization
 import Testing
 @testable import DrumCircle
 
-/// Real engines on the simulator's output, with the system's events made up.
+/// Real engines on the simulator's output, with the system's events made up. What is heard is measured at the mixer, of
+/// every engine the controller makes.
 @MainActor @Suite(.serialized) struct EngineControllerTests {
     private final class FakeMonitor: AudioOutputMonitoring {
         var output = AudioOutput(devices: ["speaker"], sampleRate: 48_000)
         var latency = (output: 0.01, ioBuffer: 0.005)
         var onEvent: ((AudioEvent) -> Void)?
-        var error: (any Error)?
+        /// How many of the next activations fail.
+        var failures = 0
+        private(set) var activations: [Bool] = []
 
         func activate(mixWithOthers: Bool) throws {
-            if let error { throw error }
+            activations.append(mixWithOthers)
+            guard failures == 0 else {
+                failures -= 1
+                throw NSError(domain: NSOSStatusErrorDomain, code: 561_017_449)
+            }
         }
     }
 
     private let monitor = FakeMonitor()
+    private let recorder = Recorder()
+    private let speaker = AudioOutput(devices: ["speaker"], sampleRate: 48_000)
+    private let bluetooth = AudioOutput(devices: ["bluetooth"], sampleRate: 48_000)
     private let a = Box(name: "A", meter: Meter(4, 4), rings: [Self.fourKicks])
     private let b = Box(name: "B", meter: Meter(4, 4), rings: [Self.fourKicks])
     private static let fourKicks = Ring(voice: .kick, stepCount: 4, hits: (0..<4).map { Hit(step: $0) })
@@ -28,17 +38,20 @@ import Testing
         Song(name: "Test", bpm: bpm, boxes: [a, b], chain: [ChainEntry(boxID: a.id, repeats: 1)], countInBars: countIn)
     }
 
-    /// Every hit is a block of `level` that lasts 10 ms.
-    nonisolated private static func kit(_ level: Float) -> EngineController.KitSource {
+    /// Every hit is a block of `level`.
+    nonisolated private static func kit(_ level: Float, seconds: Double = 0.01) -> EngineController.KitSource {
         { rate in
-            let sample = SampleBuffer(frames: Array(repeating: level, count: Int(rate / 100)), sampleRate: rate)
+            let sample = SampleBuffer(frames: Array(repeating: level, count: Int(rate * seconds)), sampleRate: rate)
             let samples = Dictionary(uniqueKeysWithValues: VoiceRole.allCases.map { ($0, sample) })
             return ResolvedKit(Kit(id: "", name: "", samples: samples), fallback: nil, sampleRate: rate)
         }
     }
 
-    private func controller(_ song: Song? = nil) -> EngineController {
-        EngineController(song: song ?? self.song(), kit: Self.kit(1), monitor: monitor)
+    private func controller(_ song: Song? = nil, kit: @escaping EngineController.KitSource = Self.kit(1),
+                            idleDelay: Duration = .seconds(60)) -> EngineController {
+        let engine = EngineController(song: song ?? self.song(), kit: kit, monitor: monitor, idleDelay: idleDelay)
+        engine.willStart = { [recorder] in recorder.listen(to: $0.mainMixerNode) }
+        return engine
     }
 
     private func wait(_ what: Comment, until condition: () -> Bool) async {
@@ -49,46 +62,118 @@ import Testing
         Issue.record(what)
     }
 
+    private func pause(_ milliseconds: Int) async {
+        try? await Task.sleep(for: .milliseconds(milliseconds))
+    }
+
     /// Plays until box B is the current one.
     private func playB(_ engine: EngineController) async {
         engine.play()
+        await wait("A plays") { engine.currentPosition().isPlaying }
         engine.queue(boxID: b.id)
         await wait("B plays") { engine.currentPosition().isPlaying && engine.currentPosition().boxID == b.id }
     }
 
-    // MARK: Output changes
+    /// Blocks that were on their way to the output already cannot be called back.
+    private static let onItsWay = 0.06
 
-    @Test func lostOutputStopsPlayback() async throws {
-        let engine = controller(song(countIn: 1))
-        await playB(engine)
+    // MARK: Output lost
 
-        monitor.output = AudioOutput(devices: ["bluetooth"], sampleRate: 44_100)
-        monitor.latency.output = 0.2
-        monitor.onEvent?(.outputMayHaveChanged)
-        await wait("rebuilt") { engine.latency.output == 0.2 }
-        #expect(engine.isRunning && engine.isPlaying)
-        await wait("goes on") { engine.currentPosition().isPlaying }
-        #expect(engine.currentPosition().boxID == b.id && !engine.currentPosition().isCountIn)
-
-        monitor.output = AudioOutput(devices: ["speaker"], sampleRate: 48_000)
-        monitor.onEvent?(.outputMayHaveChanged)     // the order they really come in varies
+    /// The kick lasts 2 s, so letting it ring out would be heard.
+    @Test func lostOutputIsSilentAtOnce() async {
+        let engine = controller(song(bpm: 60), kit: Self.kit(1, seconds: 2))
+        engine.play()
+        await wait("sounds") { recorder.peak() > 0.2 }
+        await pause(200)
+        monitor.output = speaker
         monitor.onEvent?(.outputLost)
-        #expect(!engine.isPlaying)
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(!engine.isPlaying && !engine.currentPosition().isPlaying)
+        let lost = Recorder.now
+        await pause(800)
+        #expect(recorder.peak(from: lost + Self.onItsWay) == 0)
+        #expect(!engine.isPlaying && !engine.isRunning)
+    }
+
+    /// The news that the output was lost comes last. The beat must not be heard on the speaker meanwhile.
+    @Test(arguments: [220, 1_000]) func lateLossIsNeverHeardOnTheNewOutput(lostAfter: Int) async {
+        monitor.output = bluetooth
+        let engine = controller()
+        await playB(engine)
+        await wait("sounds") { recorder.peak() > 0.2 }
+        monitor.output = speaker
+        monitor.onEvent?(.outputMayHaveChanged)
+        let changed = Recorder.now
+        await pause(140)
+        monitor.onEvent?(.outputMayHaveChanged)
+        await pause(lostAfter - 140)
+        monitor.onEvent?(.outputLost)
+        await pause(2_500)
+        #expect(recorder.peak(from: changed + Self.onItsWay) == 0)
+        #expect(!engine.isPlaying && !engine.isRunning)
+    }
+
+    @Test func nothingAfterALossBringsTheSoundBack() async {
+        monitor.output = bluetooth
+        let engine = controller()
+        await playB(engine)
+        await wait("sounds") { recorder.peak() > 0.2 }
+        monitor.output = speaker
+        monitor.onEvent?(.outputLost)
+        let lost = Recorder.now
+        monitor.onEvent?(.outputMayHaveChanged)
+        monitor.onEvent?(.routeChanged(explainsDevice: true))
+        await pause(2_500)
+        #expect(recorder.peak(from: lost + Self.onItsWay) == 0)
+        #expect(!engine.isPlaying && !engine.isRunning)
 
         engine.play()
         await wait("plays again") { engine.currentPosition().isPlaying }
-        #expect(engine.currentPosition().boxID == b.id && engine.currentPosition().isCountIn)
+        #expect(engine.currentPosition().boxID == b.id)
         engine.stop()
     }
 
-    @Test func notificationWithoutAChangeLeavesTheEngineAlone() async throws {
+    // MARK: Other output changes
+
+    /// Both the quick way, when the system says why the device changed, and the fallback when it never does.
+    @Test(arguments: [true, false]) func newOutputGoesOnInTheSameBox(explained: Bool) async {
+        let engine = controller(song(countIn: 1))
+        await playB(engine)
+        monitor.output = bluetooth
+        monitor.latency.output = 0.2
+        monitor.onEvent?(.outputMayHaveChanged)
+        if explained { monitor.onEvent?(.routeChanged(explainsDevice: true)) }
+        let start = ContinuousClock.now
+        await wait("rebuilt") { engine.latency.output == 0.2 }
+        #expect(explained == (start.duration(to: .now) < .seconds(1)))
+        await wait("goes on") { engine.currentPosition().isPlaying }
+        #expect(engine.isPlaying && engine.currentPosition().boxID == b.id && !engine.currentPosition().isCountIn)
+        engine.stop()
+    }
+
+    @Test func newSampleRateMakesTheKitAgainAndGoesOn() async {
+        let rates = Rates()
+        let engine = controller(kit: { rate in
+            rates.add(rate)
+            return Self.kit(1)(rate)
+        })
+        engine.sampleRate = { _ in 48_000 }
+        await playB(engine)
+        engine.sampleRate = { _ in 32_000 }
+        monitor.output.sampleRate = 32_000
+        monitor.onEvent?(.outputMayHaveChanged)
+        let changed = Recorder.now
+        await wait("made again") { rates.all.last == 32_000 }
+        await wait("goes on") { recorder.peak(from: changed + 0.3) > 0.2 }
+        #expect(engine.currentPosition().isPlaying && engine.currentPosition().boxID == b.id)
+        engine.stop()
+    }
+
+    @Test func notificationWithoutAChangeLeavesTheEngineAlone() async {
         let engine = controller()
         await playB(engine)
         let before = engine.engineInUse
         monitor.onEvent?(.outputMayHaveChanged)
-        try await Task.sleep(for: .milliseconds(400))
+        monitor.onEvent?(.routeChanged(explainsDevice: false))
+        await pause(600)
         #expect(before != nil && engine.engineInUse === before)
         #expect(engine.currentPosition().isPlaying)
         engine.stop()
@@ -105,6 +190,16 @@ import Testing
         engine.stop()
     }
 
+    /// With Bluetooth the system only knows the latency a while after the start.
+    @Test func latencyIsReadAgain() async {
+        let engine = controller()
+        engine.play()
+        #expect(engine.latency.output == 0.01)
+        monitor.latency.output = 0.25
+        await wait("new latency") { engine.latency.output == 0.25 }
+        engine.stop()
+    }
+
     // MARK: Interruptions
 
     @Test(arguments: [true, false]) func interruption(shouldResume: Bool) async {
@@ -112,7 +207,7 @@ import Testing
         await playB(engine)
         monitor.onEvent?(.interruptionBegan(outputLost: false))
         #expect(!engine.isPlaying && !engine.isRunning && !engine.currentPosition().isPlaying)
-        monitor.onEvent?(.interruptionEnded(shouldResume: shouldResume))
+        monitor.onEvent?(.interruptionEnded(shouldResume: shouldResume, stayedInFront: true))
         #expect(engine.isPlaying == shouldResume)
         if shouldResume {
             await wait("plays again") { engine.currentPosition().isPlaying }
@@ -126,7 +221,7 @@ import Testing
         engine.play()
         engine.stop()
         monitor.onEvent?(.interruptionBegan(outputLost: false))
-        monitor.onEvent?(.interruptionEnded(shouldResume: true))
+        monitor.onEvent?(.interruptionEnded(shouldResume: true, stayedInFront: true))
         #expect(!engine.isPlaying)
     }
 
@@ -135,28 +230,156 @@ import Testing
         await playB(engine)
         monitor.onEvent?(.interruptionBegan(outputLost: false))
         monitor.onEvent?(.outputLost)
-        monitor.onEvent?(.interruptionEnded(shouldResume: true))
+        monitor.onEvent?(.interruptionEnded(shouldResume: true, stayedInFront: true))
         #expect(!engine.isPlaying)
+    }
+
+    // MARK: Idle
+
+    @Test func goesIdleOnlyOnceSilentAndPlaysAgainAtOnce() async {
+        let engine = controller(kit: Self.kit(1, seconds: 1.5), idleDelay: .milliseconds(200))
+        await playB(engine)
+        let before = engine.engineInUse
+        engine.stop()
+        let stopped = ContinuousClock.now
+        await wait("idle") { !engine.isRunning }
+        #expect(stopped.duration(to: .now) > .seconds(1))   // the last kick rang out first
+
+        let restarted = Recorder.now
+        engine.play()
+        #expect(engine.isRunning && engine.engineInUse === before)
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id)
+        await wait("sounds") { recorder.peak(from: restarted) > 0.2 }
+        engine.stop()
+    }
+
+    @Test func playingNeverGoesIdle() async {
+        let engine = controller(idleDelay: .milliseconds(100))
+        engine.play()
+        await pause(800)
+        #expect(engine.isRunning && engine.currentPosition().isPlaying)
+        engine.stop()
+    }
+
+    /// With and without a change of output meanwhile, which throws the idle engine away.
+    @Test(arguments: [false, true]) func editsWhileIdleTakeEffect(outputChanges: Bool) async {
+        let engine = controller(idleDelay: .milliseconds(100))
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        let before = engine.engineInUse
+        engine.stop()
+        await wait("idle") { !engine.isRunning }
+
+        if outputChanges {
+            monitor.output = bluetooth
+            monitor.onEvent?(.routeChanged(explainsDevice: true))
+            await pause(400)
+            #expect(!engine.isRunning)
+        }
+        engine.setMode(.chain)
+        #expect(engine.currentPosition().mode == .chain)
+        engine.setMode(.jam)
+        engine.queue(boxID: b.id)
+        #expect(engine.currentPosition().queuedBoxID == b.id)
+        for number in 1...500 {
+            var edited = song()
+            edited.name = "\(number)"
+            edited.boxes[1].bpmOverride = number == 500 ? 200 : 60
+            engine.apply(song: edited)
+        }
+        engine.apply(kit: Self.kit(0.5))
+        await pause(300)
+
+        let restarted = Recorder.now
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id && engine.currentPosition().bpm == 200)
+        #expect((engine.engineInUse === before) == !outputChanges)
+        await pause(700)
+        let peak = recorder.peak(from: restarted)
+        #expect(peak > 0.2 && peak < 0.3)
+        engine.stop()
     }
 
     // MARK: Problems
 
     @Test func failureIsShownAndCanBeRetried() async {
         let engine = controller()
-        monitor.error = NSError(domain: NSOSStatusErrorDomain, code: 561_017_449)
+        monitor.failures = 1
         engine.play()
         #expect(!engine.isPlaying && !engine.isRunning)
         #expect(engine.problem?.contains("couldn't start the sound") == true)
-        monitor.error = nil
         engine.play()
         #expect(engine.problem == nil)
         await wait("plays") { engine.currentPosition().isPlaying }
         engine.stop()
     }
 
+    @Test func oneFailedRebuildIsRetriedQuietly() async {
+        let engine = controller()
+        await playB(engine)
+        monitor.failures = 1
+        monitor.onEvent?(.servicesReset)
+        #expect(engine.isPlaying && engine.problem == nil)
+        await wait("goes on") { engine.isRunning && engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id && engine.problem == nil)
+        engine.stop()
+    }
+
+    @Test func rebuildThatKeepsFailingIsShownAndKeepsTheBox() async {
+        let engine = controller()
+        await playB(engine)
+        monitor.failures = 2
+        monitor.onEvent?(.servicesReset)
+        await wait("problem") { engine.problem != nil }
+        #expect(!engine.isPlaying && !engine.isRunning)
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id && engine.problem == nil)
+        engine.stop()
+    }
+
+    // MARK: Engine
+
+    @Test func startingTwiceKeepsTheEngine() throws {
+        let engine = controller()
+        try engine.start()
+        let first = engine.engineInUse
+        try engine.start()
+        #expect(first != nil && engine.engineInUse === first)
+        #expect(monitor.activations.count == 1)
+        #expect(!engine.isPlaying)
+    }
+
+    @Test func mixingCanBeChangedWhilePlaying() async {
+        let engine = controller()
+        await playB(engine)
+        let before = engine.engineInUse
+        engine.mixWithOthers = true
+        engine.mixWithOthers = true
+        #expect(monitor.activations == [false, true])
+        #expect(engine.isPlaying && engine.engineInUse === before)
+        engine.stop()
+    }
+
+    @Test func droppedControllerFallsSilent() async throws {
+        var engine: EngineController? = controller(song(bpm: 60), kit: Self.kit(1, seconds: 2))
+        engine?.play()
+        await wait("sounds") { recorder.peak() > 0.2 }
+        let audio = try #require(engine?.engineInUse)
+        weak let dropped = engine
+        engine = nil
+        #expect(dropped == nil)
+        await wait("stopped") { !audio.isRunning }
+        let stopped = Recorder.now
+        await pause(500)
+        #expect(recorder.peak(from: stopped + Self.onItsWay) == 0)
+    }
+
     // MARK: Kits
 
-    @Test func slowKitsDoNotBlockAndTheLatestWins() async throws {
+    @Test func slowKitsDoNotBlockAndTheLatestWins() async {
         let engine = controller()
         for number in 1...5 {
             engine.apply { rate in
@@ -168,62 +391,74 @@ import Testing
         let start = ContinuousClock.now
         engine.play()
         #expect(start.duration(to: .now) < .seconds(1))
-        let sound = try await recording(of: engine, seconds: 2.5)
-        #expect(abs((sound.samples.suffix(Int(sound.sampleRate / 2)).max() ?? 0) - 0.25 * Self.mixerGain) < 0.001)
+        await pause(2_500)
+        #expect(abs(recorder.peak(from: Recorder.now - 0.8) - 0.25) < 0.001)
         engine.stop()
     }
 
     // MARK: Sound
 
-    /// What really leaves the engine: the right level, and a hit every half second, to the frame. The session gives
-    /// another sample rate than the engine here, at least in the simulator; if the controller believed it, resampling
-    /// would raise the peak.
-    @Test func soundLeavesTheEngineOnTime() async throws {
+    /// What really leaves the engine: the full level on each channel, and a hit every half second, to the frame. The
+    /// session gives another sample rate than the engine here, at least in the simulator; if the controller believed it,
+    /// resampling would raise the peak.
+    @Test func soundLeavesTheEngineOnTime() async {
         let engine = controller(song(bpm: 120))
         engine.play()
-        let sound = try await recording(of: engine, seconds: 3)
+        await pause(3_000)
         engine.stop()
-        #expect(abs((sound.samples.max() ?? 0) - 0.5 * Self.mixerGain) < 0.001)
-        let onsets = sound.samples.indices.dropFirst().filter {
-            sound.samples[$0] > 0.2 && sound.samples[$0 - 1] <= 0.2
-        }
+        let sound = recorder.sound
+        let samples = sound.chunks.flatMap(\.samples)
+        #expect(abs(recorder.peak() - 0.5) < 0.001)
+        let onsets = samples.indices.dropFirst().filter { samples[$0] > 0.2 && samples[$0 - 1] <= 0.2 }
         let gaps = zip(onsets, onsets.dropFirst()).map { $1 - $0 }
-        print("soundLeavesTheEngineOnTime: peak \(sound.samples.max() ?? 0), rate \(sound.sampleRate), gaps \(gaps)")
+        print("soundLeavesTheEngineOnTime: peak \(recorder.peak()), rate \(sound.sampleRate), gaps \(gaps)")
         #expect(gaps.count >= 3)
         for gap in gaps { #expect(abs(Double(gap) - sound.sampleRate / 2) <= 2) }
     }
-
-    /// Apple's mixer places a mono source in the middle of two channels, each 3 dB quieter.
-    private static let mixerGain = Float(0.5).squareRoot()
-
-    private func recording(of engine: EngineController, seconds: Double) async throws -> Recorder.Sound {
-        let mixer = try #require(engine.engineInUse).mainMixerNode
-        let recorder = Recorder()
-        recorder.listen(to: mixer)
-        try await Task.sleep(for: .seconds(seconds))
-        mixer.removeTap(onBus: 0)
-        return recorder.sound
-    }
 }
 
-/// Collects the first channel of a node's output.
+private final class Rates: Sendable {
+    private let state = Mutex<[Double]>([])
+    var all: [Double] { state.withLock { $0 } }
+    func add(_ rate: Double) { state.withLock { $0.append(rate) } }
+}
+
+/// Collects the first channel of every mixer it listens to, with the time each piece is heard.
 private final class Recorder: Sendable {
+    struct Chunk: Sendable {
+        var start: Double
+        var samples: [Float]
+    }
+
     struct Sound: Sendable {
-        var samples: [Float] = []
-        var sampleRate = 0.0
+        var chunks: [Chunk] = []
+        var sampleRate = 44_100.0
     }
 
     private let state = Mutex(Sound())
     var sound: Sound { state.withLock { $0 } }
 
+    static var now: Double { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
+
+    func peak(from start: Double = 0) -> Float {
+        let sound = sound
+        var peak: Float = 0
+        for chunk in sound.chunks {
+            let skipped = max(Int((start - chunk.start) * sound.sampleRate), 0)
+            for sample in chunk.samples.dropFirst(skipped) { peak = max(peak, abs(sample)) }
+        }
+        return peak
+    }
+
     /// The tap is called on a thread of the engine's.
     func listen(to node: AVAudioNode) {
-        node.installTap(onBus: 0, bufferSize: 4_096, format: nil) { [self] buffer, _ in
+        node.installTap(onBus: 0, bufferSize: 4_096, format: nil) { [self] buffer, time in
             guard let channel = buffer.floatChannelData?[0] else { return }
             let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+            let chunk = Chunk(start: AVAudioTime.seconds(forHostTime: time.hostTime), samples: samples)
             let sampleRate = buffer.format.sampleRate
             state.withLock {
-                $0.samples += samples
+                $0.chunks.append(chunk)
                 $0.sampleRate = sampleRate
             }
         }

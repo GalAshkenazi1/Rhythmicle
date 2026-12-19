@@ -20,7 +20,11 @@ public struct TimedEvent: Sendable {
 /// out of use keeps it until no audio callback can be running any more.
 ///
 /// The latest song and kit always arrive, in the end: if their queue is full, they wait here for the next `publish`,
-/// `send` or `drainRetired`. Commands never overtake a song or kit that was published before them.
+/// `send` or `drainRetired`. Commands never overtake a song that was published before them. They can overtake a kit: while
+/// the sounds of two kits are still ringing, a third has to wait.
+///
+/// While nothing has to sound, a bridge can be parked. The audio thread then leaves it alone, and the main thread keeps it
+/// up to date.
 public final class RenderBridge: @unchecked Sendable {
     public let sampleRate: Double
     /// Hits on their way to the MIDI thread, count-in clicks left out. If nobody takes them the queue fills up and later
@@ -35,43 +39,56 @@ public final class RenderBridge: @unchecked Sendable {
     let retiredKits = SPSCQueue<ResolvedKit>(capacity: 8)
     private let mailbox = PositionMailbox()
 
-    // Audio thread only, until `finish`.
+    /// What the event sink has to know about the block being rendered.
+    private struct Block {
+        var hostTimeSeconds = 0.0
+        /// False while parked, when nobody hears it.
+        var isHeard = true
+    }
+
+    // Audio thread only; main thread only while parked.
     private let renderer: Renderer
-    /// The host time of the block being rendered. In memory of its own, so that the event sink can read it without a
-    /// reference to the bridge.
-    private let blockTime: UnsafeMutablePointer<Double>
+    /// In memory of its own, so that the event sink can read it without a reference to the bridge.
+    private let block: UnsafeMutablePointer<Block>
 
     // Main thread only.
     private var waitingSong: Song?
     private var waitingKit: ResolvedKit?
     private var waitingCommands: [TransportCommand] = []
+    /// Whether the main thread has taken over the renderer.
+    private var hasRenderer = false
 
     private let isRendering = Atomic<Bool>(false)
-    private let isFinished = Atomic<Bool>(false)
+    private let isParkedFlag = Atomic<Bool>(false)
+    private let isSilentFlag = Atomic<Bool>(true)
 
     /// - Parameter kit: Must be made for `sampleRate`.
     public init(sampleRate: Double, song: Song, kit: ResolvedKit) {
         self.sampleRate = sampleRate
         renderer = Renderer(sampleRate: sampleRate, song: song, kit: kit)
-        blockTime = .allocate(capacity: 1)
-        blockTime.initialize(to: 0)
+        block = .allocate(capacity: 1)
+        block.initialize(to: Block())
 
         // There is always room: see `takeSongs` and `takeKit`.
         renderer.retireSong = { [retiredSongs] (song: consuming Song) in _ = retiredSongs.push(consume song) }
         renderer.retireKit = { [retiredKits] (kit: consuming ResolvedKit) in _ = retiredKits.push(consume kit) }
-        renderer.eventSink = { [midiEvents, blockTime] event, offset in
-            guard event.ringIndex != ScheduledEvent.countInRingIndex else { return }
-            let time = blockTime.pointee + Double(offset) / sampleRate
+        renderer.eventSink = { [midiEvents, block] event, offset in
+            guard event.ringIndex != ScheduledEvent.countInRingIndex, block.pointee.isHeard else { return }
+            let time = block.pointee.hostTimeSeconds + Double(offset) / sampleRate
             _ = midiEvents.push(TimedEvent(event: event, hostTimeSeconds: time))
         }
     }
 
-    deinit { blockTime.deallocate() }
+    deinit { block.deallocate() }
 
     // MARK: Main thread
 
-    public func send(_ command: TransportCommand) {
-        waitingCommands.append(command)
+    public func send(_ command: TransportCommand) { send([command]) }
+
+    /// While parked these are carried out in one go, so a start that is followed by a stop leaves no trace but the box.
+    /// Do not leave playback started while parked: each further call would move it on by a frame.
+    public func send(_ commands: [TransportCommand]) {
+        waitingCommands += commands
         sendWaiting()
     }
 
@@ -97,29 +114,52 @@ public final class RenderBridge: @unchecked Sendable {
     /// Where playback was at the start of the latest block.
     public func position() -> PlaybackPosition { mailbox.read() }
 
-    /// Takes the bridge out of use: from now on it only renders silence. Returns where playback is, with every song and
-    /// command carried out that the audio thread had not come to yet.
-    public func finish() -> PlaybackPosition {
-        isFinished.store(true, ordering: .sequentiallyConsistent)
-        // The engine should have been stopped already; this makes sure. A block takes a few milliseconds at most, so after
-        // a second the audio thread has died, and the rest must be left alone.
+    /// Whether there was nothing to hear any more at the end of the latest block.
+    public var isSilent: Bool { isSilentFlag.load(ordering: .acquiring) }
+
+    /// From now on the audio thread only gets silence, and everything sent here takes effect at once, so `position()` is
+    /// exact and nothing piles up, whether an engine runs or not. Sounds that were still ringing are halted.
+    ///
+    /// Returns false if the audio thread hangs in the middle of a block. The output is silent then too, but the bridge is
+    /// no longer of use.
+    @discardableResult public func park() -> Bool {
+        guard !hasRenderer else { return true }
+        isParkedFlag.store(true, ordering: .sequentiallyConsistent)
+        // A block takes a few milliseconds at most, so after a second the audio thread has died.
         var tries = 0
         while isRendering.load(ordering: .sequentiallyConsistent) {
-            guard tries < 1_000 else { return position() }
+            guard tries < 1_000 else { return false }
             tries += 1
             usleep(1_000)
         }
-        // Nobody renders any more, so this thread may. One frame is enough to bring the position up to date.
-        renderer.eventSink = nil
-        var frame: Float = 0
-        repeat {
-            drainRetired()
-            renderBlock(frameCount: 1, into: &frame, hostTimeSeconds: blockTime.pointee)
-        } while !waitingCommands.isEmpty || commands.count > 0
-        return renderer.position
+        hasRenderer = true
+        block.pointee.isHeard = false
+        sendWaiting()
+        return true
+    }
+
+    /// Gives the renderer back to the audio thread.
+    public func unpark() {
+        guard hasRenderer else { return }
+        block.pointee.isHeard = true
+        hasRenderer = false
+        isParkedFlag.store(false, ordering: .sequentiallyConsistent)
     }
 
     private func sendWaiting() {
+        pushWaiting()
+        guard hasRenderer else { return }
+        // Nobody else renders now, so this thread does. One frame is enough for everything to take effect.
+        var frame: Float = 0
+        repeat {
+            renderBlock(frameCount: 1, into: &frame, hostTimeSeconds: block.pointee.hostTimeSeconds)
+            while retiredSongs.pop() != nil {}
+            while retiredKits.pop() != nil {}
+            pushWaiting()
+        } while commands.count > 0 || songs.count > 0
+    }
+
+    private func pushWaiting() {
         if songs.hasRoom(for: 1), let song = waitingSong.take() { _ = songs.push(consume song) }
         if kits.hasRoom(for: 1), let kit = waitingKit.take() { _ = kits.push(consume kit) }
         // A command may depend on the song before it.
@@ -135,10 +175,10 @@ public final class RenderBridge: @unchecked Sendable {
     ///
     /// - Parameter hostTimeSeconds: When the first of them will be heard.
     public func render(frameCount: Int, into out: UnsafeMutablePointer<Float>, hostTimeSeconds: Double) {
-        // Both sides write their own flag and then read the other's, in one order for all threads. So `finish` sees that a
+        // Both sides write their own flag and then read the other's, in one order for all threads. So `park` sees that a
         // block is being rendered, or the block sees that it must not be.
         isRendering.store(true, ordering: .sequentiallyConsistent)
-        if isFinished.load(ordering: .sequentiallyConsistent) {
+        if isParkedFlag.load(ordering: .sequentiallyConsistent) {
             out.update(repeating: 0, count: frameCount)
         } else {
             renderBlock(frameCount: frameCount, into: out, hostTimeSeconds: hostTimeSeconds)
@@ -157,10 +197,11 @@ public final class RenderBridge: @unchecked Sendable {
                 if let command = commands.pop() { renderer.handle(command) }
             }
         }
-        blockTime.pointee = hostTimeSeconds
+        block.pointee.hostTimeSeconds = hostTimeSeconds
         renderer.render(frameCount: frameCount, into: out, hostTimeSeconds: hostTimeSeconds)
         MasterStage.process(out, frameCount: frameCount)
         mailbox.write(renderer.position)
+        isSilentFlag.store(renderer.isSilent, ordering: .releasing)
     }
 
     /// Besides its song the renderer keeps at most one more, which it may give back at any time. One place in the retired
@@ -187,9 +228,10 @@ public final class RenderBridge: @unchecked Sendable {
 // MARK: - Audio engine
 
 extension RenderBridge {
-    /// What the source node delivers, and has to be connected with: mono at this bridge's sample rate.
+    /// What the source node delivers, and has to be connected with: the same sound on both channels, at this bridge's sample
+    /// rate. Not mono, because Apple's mixer would make that 3 dB quieter on its way to two channels.
     public var format: AVAudioFormat {
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) else {
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
             preconditionFailure("Unsupported sample rate")
         }
         return format
@@ -207,10 +249,14 @@ extension RenderBridge {
         // Worked out here, because the audio thread should not call Objective-C.
         let secondsPerTick = AVAudioTime.seconds(forHostTime: 1 << 40) / Double(1 << 40)
         return { [self] _, time, frameCount, buffers in
-            guard let out = buffers.pointee.mBuffers.mData else { return noErr }
+            let channels = UnsafeMutableAudioBufferListPointer(buffers)
+            guard let out = channels.first?.mData else { return noErr }
             let hostTime = time.pointee.mFlags.contains(.hostTimeValid) ? time.pointee.mHostTime : mach_absolute_time()
             render(frameCount: Int(frameCount), into: out.assumingMemoryBound(to: Float.self),
                    hostTimeSeconds: Double(hostTime) * secondsPerTick)
+            for index in 1..<max(channels.count, 1) {
+                channels[index].mData?.copyMemory(from: out, byteCount: Int(frameCount) * MemoryLayout<Float>.stride)
+            }
             return noErr
         }
     }

@@ -175,9 +175,10 @@ import Testing
 
         let thread = BackgroundThread {
             let out = UnsafeMutablePointer<Float>.allocate(capacity: 256)
-            let buffers = UnsafeMutablePointer<AudioBufferList>.allocate(capacity: 1)
-            buffers.initialize(to: AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
-                mNumberChannels: 1, mDataByteSize: 1_024, mData: out)))
+            let right = UnsafeMutablePointer<Float>.allocate(capacity: 256)
+            let buffers = AudioBufferList.allocate(maximumBuffers: 2)
+            buffers[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 1_024, mData: out)
+            buffers[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 1_024, mData: right)
             let time = UnsafeMutablePointer<AudioTimeStamp>.allocate(capacity: 1)
             time.initialize(to: AudioTimeStamp())
             time.pointee.mFlags = .hostTimeValid
@@ -186,12 +187,13 @@ import Testing
             result.pointee = AllocationCounter.count {
                 while goesOn.pointee.load(ordering: .relaxed) {
                     time.pointee.mHostTime = mach_absolute_time()
-                    _ = block(isSilence, time, 256, buffers)
+                    _ = block(isSilence, time, 256, buffers.unsafeMutablePointer)
                     usleep(50)
                 }
             }
             out.deallocate()
-            buffers.deallocate()
+            right.deallocate()
+            free(buffers.unsafeMutablePointer)
             time.deallocate()
             isSilence.deallocate()
         }
@@ -213,6 +215,8 @@ import Testing
                 bridge.send(.stop)
                 bridge.send(.start)
             }
+            if round % 400 == 300 { bridge.park() }
+            if round % 400 == 330 { bridge.unpark() }
             if round % 3 == 0 { bridge.drainRetired() }
             while bridge.midiEvents.pop() != nil { hits += 1 }
             usleep(100)

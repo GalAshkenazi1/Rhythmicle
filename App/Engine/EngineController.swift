@@ -4,23 +4,16 @@ import DrumCore
 import Foundation
 import Observation
 
-/// Playback as the rest of the app sees it. Owns the audio engine and replaces it when the output changes.
+/// Playback as the rest of the app sees it. Decides when the audio engine starts, stops and is replaced.
 ///
 /// `play` can be called at any time: it starts the engine if need be, and the first beat waits until the kit is ready.
+/// A while after `stop`, once everything has rung out, the engine is switched off again.
 @MainActor @Observable final class EngineController {
     /// Makes a kit for exactly this sample rate. Runs in the background, and again when the rate changes.
     typealias KitSource = @Sendable (_ sampleRate: Double) -> ResolvedKit
 
-    /// One engine and what it plays, always replaced as a whole.
-    private struct Playback {
-        let engine: AVAudioEngine
-        let bridge: RenderBridge
-        let output: AudioOutput
-        let observer: any NSObjectProtocol
-    }
-
     private(set) var isRunning = false
-    /// From `play` until `stop`, also while the kit is still being made.
+    /// From `play` until `stop`, also while the kit or a new engine is still on its way.
     private(set) var isPlaying = false
     /// Why there is no sound, in words for the user. `play` tries again.
     private(set) var problem: String?
@@ -31,11 +24,10 @@ import Observation
     }
 
     @ObservationIgnored private let monitor: any AudioOutputMonitoring
-    @ObservationIgnored private var playback: Playback?
+    @ObservationIgnored private let host: EngineHost
     @ObservationIgnored private var song: Song
-    /// Commands without an engine or a kit to play them with yet. Songs need no such list: the latest is in `song`.
-    @ObservationIgnored private var waitingCommands: [TransportCommand] = []
-    @ObservationIgnored private var lastPosition = PlaybackPosition.stopped
+    /// How playback has to start as soon as there are an engine and a kit. Until then the bridge is parked.
+    @ObservationIgnored private var pendingStart: TransportCommand?
 
     @ObservationIgnored private let kitMaker = KitMaker()
     @ObservationIgnored private var kitSource: KitSource
@@ -44,77 +36,96 @@ import Observation
     @ObservationIgnored private var isKitCurrent = false
 
     /// Set while another app or a call has the output.
-    @ObservationIgnored private var interruption: (wasPlaying: Bool, outputLost: Bool)?
-    @ObservationIgnored private var outputCheck: Task<Void, Never>?
+    @ObservationIgnored private var interruption: (wasPlaying: Bool, outputLost: Bool,
+                                                   began: ContinuousClock.Instant)?
+    /// What is known about an output change that has not been answered yet.
+    @ObservationIgnored private var change: (deviceChanged: Bool, isExplained: Bool)?
+    /// The answer to it, or a second try. Only one can be on its way.
+    @ObservationIgnored private var nextStep: Task<Void, Never>?
 
-    /// Engines out of use. An audio callback that is just ending may still hold on to one; freed too early, the last
-    /// reference to its songs and samples would go on the audio thread.
-    @ObservationIgnored private var replaced: [(playback: Playback, at: ContinuousClock.Instant)] = []
-    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private let idleDelay: Duration
+    /// When the engine was started or playback stopped, whichever was later.
+    @ObservationIgnored private var unusedSince = ContinuousClock.now
+    @ObservationIgnored private var latencyReadAt = ContinuousClock.now
+
+    // For tests.
+    /// Called with each new engine, before it starts.
+    @ObservationIgnored var willStart: ((AVAudioEngine) -> Void)?
+    /// The engine's word counts, not the session's: they can differ (they do in the simulator), and then everything would
+    /// be resampled on its way out.
+    @ObservationIgnored var sampleRate: (AVAudioEngine) -> Double = {
+        $0.outputNode.outputFormat(forBus: 0).sampleRate
+    }
+    var engineInUse: AVAudioEngine? { host.engine }
 
     /// - Parameter kit: Work on it starts at once, so that it is usually ready for the first `play`.
-    init(song: Song, kit: @escaping KitSource, monitor: any AudioOutputMonitoring = AudioSessionManager()) {
+    init(song: Song, kit: @escaping KitSource, monitor: any AudioOutputMonitoring = AudioSessionManager(),
+         idleDelay: Duration = .seconds(5)) {
         self.song = song
         kitSource = kit
         self.monitor = monitor
+        self.idleDelay = idleDelay
+        host = EngineHost(bridge: RenderBridge(sampleRate: 48_000, song: song, kit: Self.noSound(48_000)))
+        host.onConfigurationChange = { [weak self] in self?.handle(.outputMayHaveChanged) }
+        host.onTick = { [weak self] in self?.tick() }
         monitor.onEvent = { [weak self] in self?.handle($0) }
         requestKit()
+    }
+
+    deinit {
+        // This may run on any thread.
+        let host = host
+        DispatchQueue.main.async { MainActor.assumeIsolated { host.close() } }
     }
 
     // MARK: Transport
 
     /// Starts the engine, silent until `play`. Does nothing if it runs already.
     func start() throws {
-        if let playback, playback.engine.isRunning, playback.output == monitor.output { return }
-        do {
-            try rebuild()
-        } catch {
-            fail(error)
-            throw error
-        }
+        try makeSureEngineRuns()
+        goLive()
     }
 
     /// If that fails, `problem` says why.
     func play() {
-        guard (try? start()) != nil else { return }
+        guard (try? makeSureEngineRuns()) != nil else { return }
         isPlaying = true
-        send(.start)
+        pendingStart = .start
+        goLive()
     }
 
     func stop() {
         interruption?.wasPlaying = false
         isPlaying = false
-        send(.stop)
+        pendingStart = nil
+        unusedSince = .now
+        host.bridge.send(.stop)
     }
 
-    func queue(boxID: UUID) { send(.queue(boxID)) }
+    func queue(boxID: UUID) { host.bridge.send(.queue(boxID)) }
 
-    func setMode(_ mode: PlayMode) { send(.setMode(mode)) }
+    func setMode(_ mode: PlayMode) { host.bridge.send(.setMode(mode)) }
 
     /// Where playback is, for drawing.
     func currentPosition() -> PlaybackPosition {
-        var position = playback?.bridge.position() ?? lastPosition
-        // A stopped engine would go on reporting its last block.
+        var position = host.bridge.position()
         if !isPlaying { position.isPlaying = false }
         return position
     }
 
-    private func send(_ command: TransportCommand) {
-        waitingCommands.append(command)
-        sendWaitingCommands()
-    }
-
-    private func sendWaitingCommands() {
-        guard let playback, kit != nil else { return }
-        for command in waitingCommands { playback.bridge.send(command) }
-        waitingCommands.removeAll()
+    private func goLive() {
+        guard host.isRunning, kit != nil, let start = pendingStart.take() else { return }
+        var commands = [start]
+        if case .startAt = start, let queued = host.bridge.position().queuedBoxID { commands.append(.queue(queued)) }
+        host.bridge.unpark()
+        host.bridge.send(commands)
     }
 
     // MARK: Song and kit
 
     func apply(song: Song) {
         self.song = song
-        playback?.bridge.publish(song: song)
+        host.bridge.publish(song: song)
     }
 
     /// The kit in use plays on until the new one is ready.
@@ -125,93 +136,102 @@ import Observation
     }
 
     private func requestKit() {
-        // Before there is an engine this is a good guess. If it is wrong, or there is none, `rebuild` asks again.
-        let sampleRate = playback?.bridge.sampleRate ?? monitor.output.sampleRate
-        guard sampleRate > 0 else { return }
+        // Before the first engine the session's rate is a good guess. If it is wrong, `rebuild` asks again.
+        let guess = monitor.output.sampleRate
+        let sampleRate = host.output == nil && guess > 0 ? guess : host.bridge.sampleRate
         kitMaker.make(kitSource, sampleRate: sampleRate) { [weak self] in self?.use($0) }
     }
 
     private func use(_ kit: ResolvedKit) {
         self.kit = kit
         isKitCurrent = true
-        guard let playback else { return }
-        assert(kit.sampleRate == playback.bridge.sampleRate, "A kit source has to keep to the sample rate it is given")
-        playback.bridge.publish(kit: kit)
-        sendWaitingCommands()
+        if kit.sampleRate == host.bridge.sampleRate {
+            host.bridge.publish(kit: kit)
+            goLive()
+        } else {
+            assert(host.engine == nil, "A kit source has to keep to the sample rate it is given")
+        }
+    }
+
+    private static func noSound(_ sampleRate: Double) -> ResolvedKit {
+        ResolvedKit(Kit(id: "", name: "", samples: [:]), fallback: nil, sampleRate: sampleRate)
     }
 
     // MARK: Engine
 
-    /// Makes a new engine for the present output. It goes on where the old one was.
+    /// On failure playback is stopped, and `problem` says why.
+    private func makeSureEngineRuns() throws {
+        if host.output == monitor.output {
+            if host.isRunning { return }
+            // If the same engine will not go on, a new one may.
+            if host.isIdle, (try? wake()) != nil { return }
+        }
+        do {
+            try rebuild()
+        } catch {
+            fail(error)
+            throw error
+        }
+    }
+
+    private func wake() throws {
+        try monitor.activate(mixWithOthers: mixWithOthers)
+        guard monitor.output == host.output else { throw EngineError.outputChanged }
+        try host.wake()
+        engineStarted()
+    }
+
+    /// Makes a new engine for the present output, in the same mode and box.
+    ///
+    /// Two things start afresh (spec §7): the tempo trainer's increase, and in chain mode the place in the chain, which
+    /// becomes the first entry of the current box.
     private func rebuild() throws {
-        tearDown()
+        discardEngine()
         try monitor.activate(mixWithOthers: mixWithOthers)
         let output = monitor.output
         let engine = AVAudioEngine()
-        // The engine's word counts, not the session's: they can differ (they do in the simulator), and then everything
-        // would be resampled on its way out.
-        let sampleRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        let sampleRate = sampleRate(engine)
         guard sampleRate > 0 else { throw EngineError.noOutput }
-
         if kit?.sampleRate != sampleRate {
             kit = nil
             isKitCurrent = false
         }
-        let noKit = Kit(id: "", name: "", samples: [:])
-        let bridge = RenderBridge(
-            sampleRate: sampleRate, song: song,
-            kit: kit ?? ResolvedKit(noKit, fallback: nil, sampleRate: sampleRate))
-        let node = bridge.makeSourceNode()
-        engine.attach(node)
-        engine.connect(node, to: engine.mainMixerNode, format: bridge.format)
-        // Sent on a thread of the engine's own, which must not be kept waiting.
-        let observer = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
-        ) { [weak self] _ in
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated { self?.handle(.outputMayHaveChanged) }
-            }
-        }
-        let new = Playback(engine: engine, bridge: bridge, output: output, observer: observer)
-        startTimer()
-        do {
-            try engine.start()
-        } catch {
-            retire(new)
-            throw error
-        }
-        playback = new
+
+        let position = host.bridge.position()
+        let bridge = RenderBridge(sampleRate: sampleRate, song: song, kit: kit ?? Self.noSound(sampleRate))
+        var commands = [TransportCommand.setMode(position.mode)]
+        if let boxID = position.boxID { commands += [.startAt(boxID: boxID, countIn: false), .stop] }
+        if let queued = position.queuedBoxID { commands.append(.queue(queued)) }
+        bridge.park()
+        bridge.send(commands)
+        try host.open(engine, bridge, output: output, willStart: willStart)
+        engineStarted()
+        if !isKitCurrent { requestKit() }
+    }
+
+    private func engineStarted() {
         isRunning = true
         interruption = nil
         problem = nil
-        latency = monitor.latency
-        if !isKitCurrent { requestKit() }
-        sendWaitingCommands()
+        change = nil
+        nextStep?.cancel()
+        unusedSince = .now
+        readLatency()
     }
 
-    private func tearDown() {
-        guard let old = playback.take() else { return }
+    /// Silent at once. If it was playing, it is now waiting to go on from the start of the current box.
+    private func discardEngine() {
+        guard host.engine != nil else { return }
+        host.discardEngine()
         isRunning = false
-        retire(old)
-        let position = old.bridge.finish()
-        // What was still waiting here is newer than that.
-        waitingCommands = Self.commands(toGoOnFrom: position) + waitingCommands
-        lastPosition = position
-    }
-
-    private func retire(_ old: Playback) {
-        NotificationCenter.default.removeObserver(old.observer)
-        old.engine.stop()
-        replaced.append((old, .now))
-    }
-
-    /// Brings a new transport to the same box and mode, at the start of the box and without a count-in.
-    static func commands(toGoOnFrom position: PlaybackPosition) -> [TransportCommand] {
-        var commands = [TransportCommand.setMode(position.mode)]
-        if let boxID = position.boxID { commands.append(.startAt(boxID: boxID, countIn: false)) }
-        if !position.isPlaying { commands.append(.stop) }
-        if let queued = position.queuedBoxID { commands.append(.queue(queued)) }
-        return commands
+        // Parked, so this is exact. Both must agree: a stop may not have reached the audio thread yet.
+        let position = host.bridge.position()
+        guard position.isPlaying else { return }
+        if isPlaying, pendingStart == nil {
+            pendingStart = position.boxID.map { .startAt(boxID: $0, countIn: false) } ?? .start
+        }
+        // A parked bridge must not be left playing. Stopping drops the queue.
+        host.bridge.send([.stop] + (position.queuedBoxID.map { [.queue($0)] } ?? []))
     }
 
     private func fail(_ error: any Error) {
@@ -221,7 +241,7 @@ import Observation
     }
 
     private func updateSession() {
-        guard playback != nil else { return }
+        guard host.isRunning else { return }
         do {
             try monitor.activate(mixWithOthers: mixWithOthers)
         } catch {
@@ -229,25 +249,20 @@ import Observation
         }
     }
 
-    // MARK: Housekeeping
-
-    /// In the common modes, so that it also fires while the user drags something.
-    private func startTimer() {
-        guard timer == nil else { return }
-        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
-            guard let self else { return timer.invalidate() }
-            MainActor.assumeIsolated { self.tidyUp() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+    private func readLatency() {
+        latencyReadAt = .now
+        let new = monitor.latency
+        if new != latency { latency = new }
     }
 
-    private func tidyUp() {
-        playback?.bridge.drainRetired()
-        replaced.removeAll { $0.at.duration(to: .now) > .seconds(1) }
-        if playback == nil, replaced.isEmpty {
-            timer?.invalidate()
-            timer = nil
+    /// Ten times a second while the engine runs.
+    private func tick() {
+        guard host.isRunning else { return }
+        // With Bluetooth it is only known some time after the start, and the system does not say when.
+        if latencyReadAt.duration(to: .now) > .seconds(1) { readLatency() }
+        if !isPlaying, host.bridge.isSilent, unusedSince.duration(to: .now) > idleDelay {
+            host.goIdle()
+            isRunning = false
         }
     }
 
@@ -256,64 +271,105 @@ import Observation
     private func handle(_ event: AudioEvent) {
         switch event {
         case .outputLost:
-            // Right now, or the beat would come out of the speaker.
-            react(outputLost: true)
-            checkOutputSoon()
-        case .outputMayHaveChanged:
-            checkOutputSoon()
-        case .interruptionBegan(let outputLost):
-            let new = (wasPlaying: isPlaying || interruption?.wasPlaying == true,
-                       outputLost: outputLost || interruption?.outputLost == true)
+            // The engine too, or what is still ringing would come out of the speaker.
+            discardEngine()
             stop()
-            tearDown()
-            interruption = new
-        case .interruptionEnded(let shouldResume):
+            interruption?.outputLost = true
+            forgetChange()
+        case .outputMayHaveChanged:
+            outputMayHaveChanged(isExplained: false)
+        case .routeChanged(let explainsDevice):
+            outputMayHaveChanged(isExplained: explainsDevice)
+        case .interruptionBegan(let outputLost):
+            let wasPlaying = isPlaying || interruption?.wasPlaying == true
+            let wasLost = outputLost || interruption?.outputLost == true
+            discardEngine()
+            stop()
+            forgetChange()
+            interruption = (wasPlaying, wasLost, .now)
+        case .interruptionEnded(let shouldResume, let stayedInFront):
             guard let ended = interruption.take() else { return }
-            if PlaybackRules.resumesAfterInterruption(wasPlaying: ended.wasPlaying, outputLost: ended.outputLost,
-                                                      systemAllows: shouldResume) { play() }
+            if PlaybackRules.resumesAfterInterruption(
+                wasPlaying: ended.wasPlaying, outputLost: ended.outputLost, systemAllows: shouldResume,
+                lasted: ended.began.duration(to: .now), stayedInFront: stayedInFront) { play() }
         case .servicesReset:
-            if playback != nil { rebuildAndGoOn() }
+            forgetChange()
+            discardEngine()
+            goOn()
         }
     }
 
-    /// One change of output brings several notifications, in any order. That the old one was lost may come last, and
-    /// until then the new one must stay silent; so this waits a moment. The system has stopped the engine meanwhile.
-    private func checkOutputSoon() {
-        guard outputCheck == nil else { return }
-        outputCheck = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(150))
-            self?.outputCheck = nil
-            self?.react(outputLost: false)
+    private func outputMayHaveChanged(isExplained: Bool) {
+        // During an interruption there is no engine. The next one is made for whatever output there is then.
+        guard interruption == nil, host.engine != nil || isPlaying else { return }
+        change = (change?.deviceChanged ?? false, change?.isExplained ?? false || isExplained)
+        silenceNewDevice()
+        waitForMoreNews()
+    }
+
+    /// Nothing may be heard on another device before it is clear that the old one was not lost.
+    private func silenceNewDevice() {
+        guard let output = host.output, output.devices != monitor.output.devices else { return }
+        change?.deviceChanged = true
+        discardEngine()
+    }
+
+    private func waitForMoreNews() {
+        guard let change else { return }
+        after(PlaybackRules.patience(deviceChanged: change.deviceChanged, isExplained: change.isExplained)) {
+            $0.answerChange()
         }
     }
 
-    private func react(outputLost: Bool) {
-        if outputLost { interruption?.outputLost = true }
-        // During an interruption the engine has to stay off. The next one is made for whatever output there is then.
-        guard interruption == nil, let playback else { return }
-        switch PlaybackRules.reaction(outputLost: outputLost, before: playback.output, now: monitor.output,
-                                      engineRuns: playback.engine.isRunning) {
-        case .ignore: latency = monitor.latency
-        case .stop: stop()
-        case .rebuild: rebuildAndGoOn()
+    private func answerChange() {
+        let deviceHadChanged = change?.deviceChanged == true
+        silenceNewDevice()
+        if let change, change.deviceChanged, !deviceHadChanged, !change.isExplained {
+            // Only visible now, so the wait for an explanation starts here.
+            return waitForMoreNews()
+        }
+        change = nil
+        guard host.engine != nil, let before = host.output else { return goOn() }
+        let state: PlaybackRules.EngineState = host.isRunning ? .running : host.isIdle ? .idle : .stoppedBySystem
+        switch PlaybackRules.reaction(before: before, now: monitor.output, engine: state, isPlaying: isPlaying) {
+        case .ignore: readLatency()
+        case .discard: discardEngine()
+        case .rebuild: goOn()
         }
     }
 
-    private func rebuildAndGoOn() {
+    /// Plays on with a new engine, if it was playing. Right after a change the system sometimes refuses, so there is a
+    /// second try before the user hears of it.
+    private func goOn(isSecondTry: Bool = false) {
+        guard isPlaying else { return }
         do {
             try rebuild()
+            goLive()
         } catch {
-            // Nobody is waiting for sound while stopped, and the next `play` tries again.
-            if isPlaying { fail(error) }
+            if isSecondTry { return fail(error) }
+            after(.milliseconds(500)) { $0.goOn(isSecondTry: true) }
         }
     }
 
-    /// For tests that listen in.
-    var engineInUse: AVAudioEngine? { playback?.engine }
+    private func forgetChange() {
+        change = nil
+        nextStep?.cancel()
+    }
+
+    private func after(_ delay: Duration, _ step: @escaping (EngineController) -> Void) {
+        nextStep?.cancel()
+        nextStep = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            step(self)
+        }
+    }
 }
 
 enum EngineError: LocalizedError {
     case noOutput
+    /// Only between here and the second attempt with a new engine.
+    case outputChanged
 
     var errorDescription: String? { "There is no speaker or headphone to play on." }
 }

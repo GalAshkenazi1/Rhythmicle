@@ -83,6 +83,8 @@ public final class Renderer {
     /// Where playback was at the first frame of the latest block. A stop shows at once. While stopped the beat and tempo
     /// are 0 and the box is the one that jam mode would go on with.
     public private(set) var position = PlaybackPosition.stopped
+    /// Whether there is nothing more to hear: stopped, and every voice has ended.
+    public var isSilent: Bool { !isPlaying && voices.count == 0 }
     /// Counts on while stopped.
     public private(set) var framesRendered: Int64 = 0
 

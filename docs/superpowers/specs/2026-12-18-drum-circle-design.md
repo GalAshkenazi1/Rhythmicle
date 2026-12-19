@@ -117,15 +117,20 @@ Anti-goals (would be a failure even if it "works")
   (owner question 17), and the sound is trimmed to 4 s. Folder names help where filenames say too little ("Open Hats/Hat
   01", "Toms/Low 1"). Loops, and files whose drum is in doubt, are left out. Missing roles fall back to the Synth kit.
   Suggested source for real kits: any CC0 pack (owner's choice).
-- Engine: 48 kHz (or hardware rate), mono mix, 64-voice pool (oldest voice stolen, with a 5 ms fade), open hat choked by closed/pedal hat.
+- Engine: 48 kHz (or hardware rate), mono mix (the same on both channels), 64-voice pool (oldest voice stolen, with a 5 ms fade), open hat choked by closed/pedal hat.
 - **Level**: the voices are added up freely, then halved. Above three quarters of full scale a soft knee bends the curve, so
   the output never passes full scale; quieter material stays unchanged in shape. Playback and export use the same stage.
 - Audio session: `.playback`, background audio enabled (keeps playing with screen locked), preferred IO buffer 5 ms,
-  option "Mix with other apps" in Settings (off by default).
-- **Output changes**: when the output in use disappears (headphones unplugged, Bluetooth disconnected), playback stops and
-  stays stopped until the user presses play, which starts the current box from its beginning. Any other change (a new
+  option "Mix with other apps" in Settings (off by default). About 5 s after a stop, once every sound has ended, the engine
+  is switched off to save battery; play starts it again at once.
+- **Output changes**: when the output in use disappears (headphones unplugged, Bluetooth disconnected), the sound
+  stops at once, ringing voices included, so that nothing comes out of the speaker. It stays stopped until the user
+  presses play, which starts the current box from its beginning. Any other change (a new
   output connected, another one chosen, a new sample rate) keeps playing from the start of the current box, without a
-  count-in. The same on the Mac.
+  count-in; this takes a moment, until it is clear that the old output was not lost. The tempo trainer then starts again
+  from the song's tempo, and chain mode goes on from the box's first entry in the chain. The same on the Mac.
+- **Interruptions** (a call, another app): playback stops. It goes on afterwards only if it was playing, the system allows
+  it, and the interruption was shorter than 5 minutes or the app stayed in front.
 - **Latency**: the playhead drawing and tap-pad timing subtract `outputLatency + ioBufferDuration` plus a manual
   offset slider (−50…+50 ms) in Settings.
 

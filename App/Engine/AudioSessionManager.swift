@@ -1,15 +1,22 @@
 import AVFAudio
+import UIKit
 
 /// Everything the app does with `AVAudioSession`.
 @MainActor final class AudioSessionManager: AudioOutputMonitoring {
     var onEvent: ((AudioEvent) -> Void)?
 
     private let session = AVAudioSession.sharedInstance()
+    private var wasInBackground = false
 
     init() {
         observe(AVAudioSession.interruptionNotification, Self.interruption)
         observe(AVAudioSession.routeChangeNotification, Self.routeChange)
         observe(AVAudioSession.mediaServicesWereResetNotification) { _ in .servicesReset }
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.wasInBackground = true }
+        }
     }
 
     var output: AudioOutput {
@@ -22,6 +29,9 @@ import AVFAudio
         try session.setCategory(.playback, options: mixWithOthers ? .mixWithOthers : [])
         // Only a wish: the sound works with any buffer.
         try? session.setPreferredIOBufferDuration(0.005)
+        // Then the system itself silences the app when headphones disconnect. Without this it does so only for the app
+        // that is "Now Playing".
+        try? session.setPrefersInterruptionOnRouteDisconnect(true)
         try session.setActive(true)
     }
 
@@ -34,8 +44,20 @@ import AVFAudio
         NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] notification in
             guard let event = event(notification) else { return }
             DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated { self?.onEvent?(event) }
+                MainActor.assumeIsolated { self?.send(event) }
             }
+        }
+    }
+
+    private func send(_ event: AudioEvent) {
+        switch event {
+        case .interruptionBegan:
+            wasInBackground = UIApplication.shared.applicationState == .background
+            onEvent?(event)
+        case .interruptionEnded(let shouldResume, _):
+            onEvent?(.interruptionEnded(shouldResume: shouldResume, stayedInFront: !wasInBackground))
+        default:
+            onEvent?(event)
         }
     }
 
@@ -47,7 +69,8 @@ import AVFAudio
             return .interruptionBegan(outputLost: reason == .routeDisconnected)
         case .ended:
             let options = AVAudioSession.InterruptionOptions(rawValue: value(AVAudioSessionInterruptionOptionKey) ?? 0)
-            return .interruptionEnded(shouldResume: options.contains(.shouldResume))
+            // `send` fills in the rest.
+            return .interruptionEnded(shouldResume: options.contains(.shouldResume), stayedInFront: false)
         default:
             return nil
         }
@@ -61,7 +84,8 @@ import AVFAudio
         let isLost = PlaybackRules.isOutputLost(
             deviceRemoved: reason == .oldDeviceUnavailable, before: before.map(devices) ?? [],
             now: devices(AVAudioSession.sharedInstance().currentRoute))
-        return isLost ? .outputLost : .outputMayHaveChanged
+        if isLost { return .outputLost }
+        return .routeChanged(explainsDevice: reason == .newDeviceAvailable || reason == .override)
     }
 
     nonisolated private static func devices(_ route: AVAudioSessionRouteDescription) -> [String] {

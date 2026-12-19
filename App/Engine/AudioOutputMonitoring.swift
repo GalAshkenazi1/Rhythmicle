@@ -12,9 +12,13 @@ enum AudioEvent: Equatable, Sendable {
     case outputLost
     /// Something about the output may be different. Sent generously; the receiver compares.
     case outputMayHaveChanged
+    /// The same, from the system's news about devices. `explainsDevice` if its reason is one for playing elsewhere, such
+    /// as a new device. A device that differs without that may still turn out to be lost.
+    case routeChanged(explainsDevice: Bool)
     /// Another app or a call has taken over.
     case interruptionBegan(outputLost: Bool)
-    case interruptionEnded(shouldResume: Bool)
+    /// - Parameter stayedInFront: Whether the app was never in the background since the interruption began.
+    case interruptionEnded(shouldResume: Bool, stayedInFront: Bool)
     /// The system's audio service crashed. Everything audio has to be made anew.
     case servicesReset
 }
@@ -30,21 +34,33 @@ enum AudioEvent: Equatable, Sendable {
 }
 
 /// The owner's rules for what happens to playback (spec §7), kept apart from the engine so that they can be tested.
+/// Losing the output is not in here: that always stops at once, and for good.
 enum PlaybackRules {
+    enum EngineState: Equatable {
+        case running
+        /// Switched off by the app, because there is nothing to hear.
+        case idle
+        case stoppedBySystem
+    }
+
     enum Reaction: Equatable {
         case ignore
-        /// Stop, and stay stopped until the user presses play.
-        case stop
-        /// Make the engine anew and, if it was playing, go on from the start of the current box without a count-in.
+        /// Drop the engine. The next play makes a new one.
+        case discard
+        /// Make the engine anew and go on from the start of the current box without a count-in.
         case rebuild
     }
 
-    /// - Parameters:
-    ///   - before: The output the running engine was made for.
-    ///   - engineRuns: The system stops an engine when its output changes.
-    static func reaction(outputLost: Bool, before: AudioOutput, now: AudioOutput, engineRuns: Bool) -> Reaction {
-        if outputLost { return .stop }
-        return before == now && engineRuns ? .ignore : .rebuild
+    /// - Parameter before: The output the engine was made for.
+    static func reaction(before: AudioOutput, now: AudioOutput, engine: EngineState, isPlaying: Bool) -> Reaction {
+        if before == now, engine != .stoppedBySystem { return .ignore }
+        return isPlaying ? .rebuild : .discard
+    }
+
+    /// One change brings several notifications, in any order, and that the old device was lost may come last. So the
+    /// beat only goes on when there has been no news for this long.
+    static func patience(deviceChanged: Bool, isExplained: Bool) -> Duration {
+        deviceChanged && !isExplained ? .milliseconds(1_500) : .milliseconds(200)
     }
 
     /// Whether the output in use has gone. The system also reports devices that nobody was listening to.
@@ -52,7 +68,10 @@ enum PlaybackRules {
         deviceRemoved && (before.isEmpty || !Set(before).isSubset(of: now))
     }
 
-    static func resumesAfterInterruption(wasPlaying: Bool, outputLost: Bool, systemAllows: Bool) -> Bool {
-        wasPlaying && !outputLost && systemAllows
+    /// The end of an interruption may only be reported when the user opens the app again, long afterwards. A beat that
+    /// then starts by itself is a nasty surprise. While the app stays in front that cannot happen.
+    static func resumesAfterInterruption(wasPlaying: Bool, outputLost: Bool, systemAllows: Bool, lasted: Duration,
+                                         stayedInFront: Bool) -> Bool {
+        wasPlaying && !outputLost && systemAllows && (stayedInFront || lasted <= .seconds(300))
     }
 }

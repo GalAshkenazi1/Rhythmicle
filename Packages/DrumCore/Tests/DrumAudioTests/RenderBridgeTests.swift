@@ -199,18 +199,63 @@ import Testing
         #expect(zip(reference, other).allSatisfy { $0 == $1 })
     }
 
-    // MARK: Finishing
+    // MARK: Parking
 
-    @Test func finishCarriesOutWhatWasStillWaiting() {
+    @Test func parkCarriesOutWhatWasStillWaiting() {
         let a = Box("A", [Ring(.kick, 4, [0])]), b = Box("B", [Ring(.kick, 4, [0])])
         let bridge = bridge(Song([a]))
         bridge.publish(song: Song([a, b]))
         bridge.send(.startAt(boxID: b.id, countIn: false))
-        let position = bridge.finish()
-        #expect(position.isPlaying && position.boxID == b.id)
+        #expect(bridge.park())
+        #expect(bridge.position().isPlaying && bridge.position().boxID == b.id)
+        // Nobody heard that hit.
         #expect(bridge.midiEvents.pop() == nil)
-        // A last call from the audio thread finds nothing to do.
+        // The audio thread finds nothing to do.
         #expect(render(bridge, 512).allSatisfy { $0 == 0 })
+    }
+
+    @Test func parkTakesTheLatestOfManySongs() {
+        let bridge = bridge(silent)
+        for _ in 0..<50 { bridge.publish(song: silent) }
+        let last = Box("Last", [Ring(.kick, 4, [0])])
+        bridge.publish(song: Song([last]))
+        bridge.park()
+        #expect(bridge.position().boxID == last.id)
+    }
+
+    /// Nothing is rendered while parked, and still the position follows and the latest of everything is used.
+    @Test func parkedBridgeStaysUpToDate() {
+        let a = Box("A", [Ring(.kick, 4, [0])]), b = Box("B", [Ring(.kick, 4, [0])])
+        let bridge = bridge(Song([a, b]), kit: .constant(0.1))
+        bridge.park()
+        bridge.send([.setMode(.chain), .startAt(boxID: b.id, countIn: false), .stop])
+        #expect(bridge.position().boxID == b.id && bridge.position().mode == .chain && !bridge.position().isPlaying)
+        bridge.send(.queue(a.id))
+        #expect(bridge.position().queuedBoxID == a.id)
+
+        for number in 1...500 {
+            bridge.publish(song: Song([Box("C", [Ring(.kick, 4, number == 500 ? [0, 1] : [0, 1, 2, 3])])]))
+            bridge.publish(kit: .constant(number == 500 ? 1 : 0.2))
+        }
+        #expect(bridge.retiredSongs.count == 0 && bridge.retiredKits.count == 0)
+        bridge.unpark()
+        bridge.send(.start)
+        let x = render(bridge, 96_000)
+        #expect(onsets(x) == [0, 24_000])
+        #expect(x.max() == 0.5)
+        #expect(bridge.midiEvents.pop()?.event.voice == .kick)
+    }
+
+    @Test func silentOnlyOnceEveryVoiceHasEnded() {
+        let bridge = bridge(kickOnOne, kit: .constant(0.5, frames: 10_000))
+        bridge.send(.start)
+        render(bridge, 512)
+        #expect(!bridge.isSilent)
+        bridge.send(.stop)
+        render(bridge, 4_096)
+        #expect(!bridge.isSilent)
+        render(bridge, 8_192)
+        #expect(bridge.isSilent)
     }
 
     // MARK: Source node
@@ -220,6 +265,7 @@ import Testing
         let bridge = bridge(Song([Box("A", [Ring(.kick, 4, [0, 1, 2, 3])])]))
         let engine = AVAudioEngine(), node = bridge.makeSourceNode()
         let format = bridge.format
+        #expect(format.channelCount == 2)
         try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
@@ -229,7 +275,10 @@ import Testing
         var x: [Float] = []
         while x.count < 96_000 {
             #expect(try engine.renderOffline(4_096, to: buffer) == .success)
-            x += UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+            let left = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+            let right = UnsafeBufferPointer(start: buffer.floatChannelData![1], count: Int(buffer.frameLength))
+            #expect(left.elementsEqual(right))
+            x += left
         }
         engine.stop()
         #expect(onsets(x).prefix(4) == [0, 24_000, 48_000, 72_000])
