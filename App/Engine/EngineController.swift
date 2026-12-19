@@ -12,6 +12,12 @@ import Observation
     /// Makes a kit for exactly this sample rate. Runs in the background, and again when the rate changes.
     typealias KitSource = @Sendable (_ sampleRate: Double) -> ResolvedKit
 
+    private struct OutputChange {
+        var deviceChanged = false
+        /// The devices that the system gave a harmless reason for. It says nothing about any that follow.
+        var explainedDevices: [String]?
+    }
+
     private(set) var isRunning = false
     /// From `play` until `stop`, also while the kit or a new engine is still on its way.
     private(set) var isPlaying = false
@@ -39,9 +45,12 @@ import Observation
     @ObservationIgnored private var interruption: (wasPlaying: Bool, outputLost: Bool,
                                                    began: ContinuousClock.Instant)?
     /// What is known about an output change that has not been answered yet.
-    @ObservationIgnored private var change: (deviceChanged: Bool, isExplained: Bool)?
+    @ObservationIgnored private var change: OutputChange?
     /// The answer to it, or a second try. Only one can be on its way.
     @ObservationIgnored private var nextStep: Task<Void, Never>?
+    /// How often playback has been brought back without lasting since. Keeps it from trying for ever.
+    @ObservationIgnored private var attempts = 0
+    @ObservationIgnored private var engineStartedAt = ContinuousClock.now
 
     @ObservationIgnored private let idleDelay: Duration
     /// When the engine was started or playback stopped, whichever was later.
@@ -88,6 +97,7 @@ import Observation
 
     /// If that fails, `problem` says why.
     func play() {
+        attempts = 0
         guard (try? makeSureEngineRuns()) != nil else { return }
         isPlaying = true
         pendingStart = .start
@@ -96,10 +106,12 @@ import Observation
 
     func stop() {
         interruption?.wasPlaying = false
+        // The renderer drops the queue at a stop. A box chosen while nothing was playing is not a queue but where the
+        // next play begins, so then it must not get one.
+        if isPlaying { host.bridge.send(.stop) }
         isPlaying = false
         pendingStart = nil
         unusedSince = .now
-        host.bridge.send(.stop)
     }
 
     func queue(boxID: UUID) { host.bridge.send(.queue(boxID)) }
@@ -214,7 +226,8 @@ import Observation
         interruption = nil
         problem = nil
         change = nil
-        nextStep?.cancel()
+        cancelNextStep()
+        engineStartedAt = .now
         unusedSince = .now
         readLatency()
     }
@@ -222,6 +235,7 @@ import Observation
     /// Silent at once. If it was playing, it is now waiting to go on from the start of the current box.
     private func discardEngine() {
         guard host.engine != nil else { return }
+        if engineStartedAt.duration(to: .now) > .seconds(2) { attempts = 0 }
         host.discardEngine()
         isRunning = false
         // Parked, so this is exact. Both must agree: a stop may not have reached the audio thread yet.
@@ -257,7 +271,12 @@ import Observation
 
     /// Ten times a second while the engine runs.
     private func tick() {
-        guard host.isRunning else { return }
+        guard !host.isIdle else { return }
+        guard host.isRunning else {
+            // The system has stopped the engine. It should have said so, but then nothing would ever bring it back.
+            if !isPlaying { discardEngine() } else if nextStep == nil { handle(.outputMayHaveChanged) }
+            return
+        }
         // With Bluetooth it is only known some time after the start, and the system does not say when.
         if latencyReadAt.duration(to: .now) > .seconds(1) { readLatency() }
         if !isPlaying, host.bridge.isSilent, unusedSince.duration(to: .now) > idleDelay {
@@ -302,7 +321,8 @@ import Observation
     private func outputMayHaveChanged(isExplained: Bool) {
         // During an interruption there is no engine. The next one is made for whatever output there is then.
         guard interruption == nil, host.engine != nil || isPlaying else { return }
-        change = (change?.deviceChanged ?? false, change?.isExplained ?? false || isExplained)
+        if change == nil { change = OutputChange() }
+        if isExplained { change?.explainedDevices = monitor.output.devices }
         silenceNewDevice()
         waitForMoreNews()
     }
@@ -316,15 +336,19 @@ import Observation
 
     private func waitForMoreNews() {
         guard let change else { return }
-        after(PlaybackRules.patience(deviceChanged: change.deviceChanged, isExplained: change.isExplained)) {
+        after(PlaybackRules.patience(deviceChanged: change.deviceChanged, isExplained: isExplained(change))) {
             $0.answerChange()
         }
+    }
+
+    private func isExplained(_ change: OutputChange) -> Bool {
+        change.explainedDevices == monitor.output.devices
     }
 
     private func answerChange() {
         let deviceHadChanged = change?.deviceChanged == true
         silenceNewDevice()
-        if let change, change.deviceChanged, !deviceHadChanged, !change.isExplained {
+        if let change, change.deviceChanged, !deviceHadChanged, !isExplained(change) {
             // Only visible now, so the wait for an explanation starts here.
             return waitForMoreNews()
         }
@@ -338,22 +362,31 @@ import Observation
         }
     }
 
-    /// Plays on with a new engine, if it was playing. Right after a change the system sometimes refuses, so there is a
-    /// second try before the user hears of it.
-    private func goOn(isSecondTry: Bool = false) {
+    /// Plays on with a new engine, if it was playing. Right after a change the system sometimes refuses, or stops the new
+    /// engine at once, so there is a second try before the user hears of it.
+    private func goOn() {
         guard isPlaying else { return }
+        // First, because it may find that the last attempt did last.
+        discardEngine()
+        guard attempts < 2 else { return fail(EngineError.keepsStopping) }
+        attempts += 1
         do {
             try rebuild()
             goLive()
         } catch {
-            if isSecondTry { return fail(error) }
-            after(.milliseconds(500)) { $0.goOn(isSecondTry: true) }
+            if attempts == 2 { return fail(error) }
+            after(.milliseconds(500)) { $0.goOn() }
         }
     }
 
     private func forgetChange() {
         change = nil
+        cancelNextStep()
+    }
+
+    private func cancelNextStep() {
         nextStep?.cancel()
+        nextStep = nil
     }
 
     private func after(_ delay: Duration, _ step: @escaping (EngineController) -> Void) {
@@ -361,6 +394,7 @@ import Observation
         nextStep = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
+            nextStep = nil
             step(self)
         }
     }
@@ -370,6 +404,12 @@ enum EngineError: LocalizedError {
     case noOutput
     /// Only between here and the second attempt with a new engine.
     case outputChanged
+    case keepsStopping
 
-    var errorDescription: String? { "There is no speaker or headphone to play on." }
+    var errorDescription: String? {
+        switch self {
+        case .noOutput, .outputChanged: "There is no speaker or headphone to play on."
+        case .keepsStopping: "The sound keeps being switched off."
+        }
+    }
 }

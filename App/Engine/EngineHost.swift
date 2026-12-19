@@ -41,11 +41,21 @@ import Foundation
         let node = new.makeSourceNode()
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: new.format)
+        // Before the start, because the output may change while the engine is starting. Sent on a thread of the engine's
+        // own, which must not be kept waiting.
+        let observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.onConfigurationChange?() }
+            }
+        }
         willStart?(engine)
         startTimer()
         do {
             try engine.start()
         } catch {
+            NotificationCenter.default.removeObserver(observer)
             engine.stop()
             replaced.append((engine, new, .now))
             throw error
@@ -54,14 +64,7 @@ import Foundation
         bridge = new
         self.engine = engine
         self.output = output
-        // Sent on a thread of the engine's own, which must not be kept waiting.
-        observer = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
-        ) { [weak self] _ in
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated { self?.onConfigurationChange?() }
-            }
-        }
+        self.observer = observer
     }
 
     /// Silent at once, whatever was still ringing. The bridge stays, parked.
@@ -69,15 +72,17 @@ import Foundation
         if let observer = observer.take() { NotificationCenter.default.removeObserver(observer) }
         isIdle = false
         guard let engine = engine.take() else { return }
-        // Parked first: that takes no longer than one block, stopping may.
+        // Parked first: that takes no longer than one block, stopping may. If the audio thread hangs it fails, but then
+        // too the output is silent, and the next engine gets a bridge of its own.
         bridge.park()
         engine.stop()
         replaced.append((engine, bridge, .now))
         startTimer()
     }
 
+    /// Keeps the engine for `wake`, unless its audio thread hangs: then that bridge would stay silent for good.
     func goIdle() {
-        bridge.park()
+        guard bridge.park() else { return discardEngine() }
         engine?.stop()
         isIdle = true
     }

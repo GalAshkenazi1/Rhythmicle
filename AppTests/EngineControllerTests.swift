@@ -131,6 +131,24 @@ import Testing
         engine.stop()
     }
 
+    /// The reason given for one new device says nothing about the next one.
+    @Test func anExplanationCountsOnlyForItsDevice() async {
+        monitor.output = bluetooth
+        let engine = controller()
+        await playB(engine)
+        monitor.output.devices = ["usb"]
+        monitor.onEvent?(.routeChanged(explainsDevice: true))
+        await pause(50)
+        monitor.output = speaker
+        monitor.onEvent?(.outputMayHaveChanged)
+        let changed = Recorder.now
+        await pause(1_000)
+        monitor.onEvent?(.outputLost)
+        await pause(500)
+        #expect(recorder.peak(from: changed + Self.onItsWay) == 0)
+        #expect(!engine.isPlaying)
+    }
+
     // MARK: Other output changes
 
     /// Both the quick way, when the system says why the device changed, and the fallback when it never does.
@@ -299,6 +317,88 @@ import Testing
         await pause(700)
         let peak = recorder.peak(from: restarted)
         #expect(peak > 0.2 && peak < 0.3)
+        engine.stop()
+    }
+
+    // MARK: The system stops the engine
+
+    /// The notification comes while the engine is starting, before anyone could have seen it running.
+    @Test func changeDuringTheStartIsNotMissed() async {
+        let engine = controller()
+        var engines = 0
+        engine.willStart = { [recorder, monitor] new in
+            recorder.listen(to: new.mainMixerNode)
+            engines += 1
+            guard engines == 1 else { return }
+            monitor.output.sampleRate = 44_100
+            NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: new)
+        }
+        engine.play()
+        await wait("made again") { engines == 2 }
+        await wait("plays") { engine.currentPosition().isPlaying }
+        engine.stop()
+    }
+
+    @Test(arguments: [true, false]) func engineStoppedByTheSystemGoesOn(withNotification: Bool) async {
+        let engine = controller()
+        var engines = 0
+        engine.willStart = { [recorder] new in
+            recorder.listen(to: new.mainMixerNode)
+            engines += 1
+            if engines == 1, withNotification {
+                NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: new)
+            }
+        }
+        engine.play()
+        engine.engineInUse?.stop()
+        let stopped = Recorder.now
+        await wait("sounds again") { recorder.peak(from: stopped + 0.1) > 0.2 }
+        #expect(engine.isPlaying && engine.problem == nil)
+        engine.stop()
+    }
+
+    @Test func engineThatKeepsStoppingIsGivenUp() async {
+        let engine = controller()
+        var engines = 0
+        engine.willStart = { new in
+            engines += 1
+            DispatchQueue.main.async { new.stop() }
+        }
+        engine.play()
+        await wait("problem") { engine.problem != nil }
+        #expect(!engine.isPlaying && !engine.isRunning)
+        #expect(engines == 3)   // the first one and two more tries
+        await pause(600)
+        #expect(engines == 3)
+    }
+
+    // MARK: A box chosen while stopped
+
+    @Test(arguments: [AudioEvent.outputLost, .interruptionBegan(outputLost: false), .servicesReset])
+    func chosenBoxSurvives(_ event: AudioEvent) async {
+        let engine = controller()
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        engine.stop()
+        await wait("stopped") { engine.currentPosition().boxID == a.id }
+        engine.queue(boxID: b.id)
+        monitor.onEvent?(event)
+        #expect(engine.currentPosition().queuedBoxID == b.id)
+        engine.play()
+        await wait("plays again") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id)
+        engine.stop()
+    }
+
+    @Test func chosenBoxSurvivesAFailedPlay() async {
+        let engine = controller()
+        engine.queue(boxID: b.id)
+        monitor.failures = 1
+        engine.play()
+        #expect(engine.problem != nil)
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id)
         engine.stop()
     }
 

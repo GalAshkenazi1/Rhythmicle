@@ -81,11 +81,28 @@ import UIKit
         let reason = (info?[AVAudioSessionRouteChangeReasonKey] as? UInt)
             .flatMap(AVAudioSession.RouteChangeReason.init)
         let before = info?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+        let route = AVAudioSession.sharedInstance().currentRoute
         let isLost = PlaybackRules.isOutputLost(
-            deviceRemoved: reason == .oldDeviceUnavailable, before: before.map(devices) ?? [],
-            now: devices(AVAudioSession.sharedInstance().currentRoute))
+            deviceRemoved: reason == .oldDeviceUnavailable, before: before.map(devices) ?? [], now: devices(route))
         if isLost { return .outputLost }
-        return .routeChanged(explainsDevice: reason == .newDeviceAvailable || reason == .override)
+        let isBuiltIn = route.outputs.contains { $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver }
+        return .routeChanged(explainsDevice: explainsDevice(reason, isBuiltIn: isBuiltIn))
+    }
+
+    /// Whether the reason makes clear that the old device was not lost. When in doubt it does not: then the app only
+    /// waits longer.
+    nonisolated static func explainsDevice(_ reason: AVAudioSession.RouteChangeReason?, isBuiltIn: Bool) -> Bool {
+        switch reason {
+        case .newDeviceAvailable, .override:
+            true
+        case .categoryChange:
+            // Comes with the app's own activation, when the sound may move to headphones. The built-in speaker is also
+            // where it goes after a loss, so that stays in doubt.
+            !isBuiltIn
+        default:
+            // Among them `routeConfigurationChange`, which by definition is not about another device.
+            false
+        }
     }
 
     nonisolated private static func devices(_ route: AVAudioSessionRouteDescription) -> [String] {

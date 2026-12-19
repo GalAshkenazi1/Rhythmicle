@@ -948,7 +948,7 @@ No code. Done when every verification command prints what's listed.
   As built: `RenderBridge.park()`/`unpark()` let the main thread keep a silent bridge up to date; `EngineHost` holds the
   engine and bridge, `EngineController` decides. Losing the output stops the engine at once and the next play makes a new
   one; another device is only used once the system has explained the change, or after 1.5 s. The engine goes idle 5 s after
-  a stop. A failed rebuild is tried once more. Output events: `AudioEvent` in `AudioOutputMonitoring.swift` (Task 21a).
+  a stop. A rebuild that fails, or whose engine the system stops again within 2 s, is tried once more. Output events: `AudioEvent` in `AudioOutputMonitoring.swift` (Task 21a).
 - [x] **Step 1: Write the failing bridge tests** (songs with `countInBars = 0` unless stated): `commandStartsPlayback` (send `.start`, render 512 →
   `position().isPlaying`), `publishedSongIsUsed` (publish song with kick at 0, start, render → non-zero frame 0),
   `retiredSongsAreReturned` (publish twice, render, `drainRetired()` releases one — check with a weak reference to a

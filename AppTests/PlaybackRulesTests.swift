@@ -1,3 +1,4 @@
+import AVFAudio
 import Testing
 @testable import DrumCircle
 
@@ -34,6 +35,22 @@ import Testing
         #expect(long > .seconds(1))
         #expect(PlaybackRules.patience(deviceChanged: true, isExplained: true) < long)
         #expect(PlaybackRules.patience(deviceChanged: false, isExplained: false) < long)
+    }
+
+    @Test func onlyHarmlessReasonsExplainADevice() {
+        func explains(_ reason: AVAudioSession.RouteChangeReason?, isBuiltIn: Bool) -> Bool {
+            AudioSessionManager.explainsDevice(reason, isBuiltIn: isBuiltIn)
+        }
+        for isBuiltIn in [true, false] {
+            #expect(explains(.newDeviceAvailable, isBuiltIn: isBuiltIn))
+            #expect(explains(.override, isBuiltIn: isBuiltIn))
+            for reason in [nil, .oldDeviceUnavailable, .routeConfigurationChange, .wakeFromSleep, .unknown,
+                           .noSuitableRouteForCategory] as [AVAudioSession.RouteChangeReason?] {
+                #expect(!explains(reason, isBuiltIn: isBuiltIn))
+            }
+        }
+        #expect(explains(.categoryChange, isBuiltIn: false))
+        #expect(!explains(.categoryChange, isBuiltIn: true))
     }
 
     @Test func onlyTheDeviceInUseCanBeLost() {
