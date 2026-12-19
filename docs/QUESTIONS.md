@@ -23,7 +23,8 @@ The version with sound is installed. First, trust it:
 1. On the iPad: Settings → General → VPN & Device Management → your Apple ID → Trust. It needs internet.
 2. So the iPad doesn't disconnect while we're testing: Settings → Display & Brightness → Auto-Lock → Never.
 
-Then open Rythmicle and check these. Write "ok", or what you heard:
+Then open Rythmicle and check these. Write "ok", or what you heard. **Leave the two Bluetooth rows for now:** a fix for
+them is being built, and this note goes away once it's on your iPad.
 
 | Try this | What should happen | Your result |
 |---|---|---|
