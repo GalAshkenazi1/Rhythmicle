@@ -42,15 +42,16 @@ import Testing
             AudioSessionManager.explainsDevice(reason, isBuiltIn: isBuiltIn)
         }
         for isBuiltIn in [true, false] {
-            #expect(explains(.newDeviceAvailable, isBuiltIn: isBuiltIn))
             #expect(explains(.override, isBuiltIn: isBuiltIn))
             for reason in [nil, .oldDeviceUnavailable, .routeConfigurationChange, .wakeFromSleep, .unknown,
                            .noSuitableRouteForCategory] as [AVAudioSession.RouteChangeReason?] {
                 #expect(!explains(reason, isBuiltIn: isBuiltIn))
             }
         }
-        #expect(explains(.categoryChange, isBuiltIn: false))
-        #expect(!explains(.categoryChange, isBuiltIn: true))
+        for reason in [.newDeviceAvailable, .categoryChange] as [AVAudioSession.RouteChangeReason] {
+            #expect(explains(reason, isBuiltIn: false))
+            #expect(!explains(reason, isBuiltIn: true))
+        }
     }
 
     @Test func onlyTheDeviceInUseCanBeLost() {

@@ -12,9 +12,10 @@ enum AudioEvent: Equatable, Sendable {
     case outputLost
     /// Something about the output may be different. Sent generously; the receiver compares.
     case outputMayHaveChanged
-    /// The same, from the system's news about devices. `explainsDevice` if its reason is one for playing elsewhere, such
-    /// as a new device. A device that differs without that may still turn out to be lost.
-    case routeChanged(explainsDevice: Bool)
+    /// The same, from the system's news about devices. If its reason shows that nothing was lost, such as a new device,
+    /// `explained` is where the sound went when the system sent it. Any other device may still turn out to be a fallback
+    /// after a loss.
+    case routeChanged(explained: [String]?)
     /// Another app or a call has taken over.
     case interruptionBegan(outputLost: Bool)
     /// - Parameter stayedInFront: Whether the app was never in the background since the interruption began.

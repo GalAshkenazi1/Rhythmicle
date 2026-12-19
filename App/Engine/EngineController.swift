@@ -48,8 +48,9 @@ import Observation
     @ObservationIgnored private var change: OutputChange?
     /// The answer to it, or a second try. Only one can be on its way.
     @ObservationIgnored private var nextStep: Task<Void, Never>?
-    /// How often playback has been brought back without lasting since. Keeps it from trying for ever.
+    /// How often playback has been brought back on the same output without lasting. Keeps it from trying for ever.
     @ObservationIgnored private var attempts = 0
+    @ObservationIgnored private var attemptedOutput: AudioOutput?
     @ObservationIgnored private var engineStartedAt = ContinuousClock.now
 
     @ObservationIgnored private let idleDelay: Duration
@@ -296,9 +297,9 @@ import Observation
             interruption?.outputLost = true
             forgetChange()
         case .outputMayHaveChanged:
-            outputMayHaveChanged(isExplained: false)
-        case .routeChanged(let explainsDevice):
-            outputMayHaveChanged(isExplained: explainsDevice)
+            outputMayHaveChanged(explained: nil)
+        case .routeChanged(let explained):
+            outputMayHaveChanged(explained: explained)
         case .interruptionBegan(let outputLost):
             let wasPlaying = isPlaying || interruption?.wasPlaying == true
             let wasLost = outputLost || interruption?.outputLost == true
@@ -318,11 +319,13 @@ import Observation
         }
     }
 
-    private func outputMayHaveChanged(isExplained: Bool) {
+    private func outputMayHaveChanged(explained: [String]?) {
         // During an interruption there is no engine. The next one is made for whatever output there is then.
         guard interruption == nil, host.engine != nil || isPlaying else { return }
         if change == nil { change = OutputChange() }
-        if isExplained { change?.explainedDevices = monitor.output.devices }
+        if let explained { change?.explainedDevices = explained }
+        // Out of date as soon as the sound is somewhere else, even if it comes back there.
+        if change?.explainedDevices != monitor.output.devices { change?.explainedDevices = nil }
         silenceNewDevice()
         waitForMoreNews()
     }
@@ -368,6 +371,10 @@ import Observation
         guard isPlaying else { return }
         // First, because it may find that the last attempt did last.
         discardEngine()
+        if attemptedOutput != monitor.output {
+            attemptedOutput = monitor.output
+            attempts = 0
+        }
         guard attempts < 2 else { return fail(EngineError.keepsStopping) }
         attempts += 1
         do {

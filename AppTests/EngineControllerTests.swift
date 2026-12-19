@@ -120,7 +120,7 @@ import Testing
         monitor.onEvent?(.outputLost)
         let lost = Recorder.now
         monitor.onEvent?(.outputMayHaveChanged)
-        monitor.onEvent?(.routeChanged(explainsDevice: true))
+        monitor.onEvent?(.routeChanged(explained: monitor.output.devices))
         await pause(2_500)
         #expect(recorder.peak(from: lost + Self.onItsWay) == 0)
         #expect(!engine.isPlaying && !engine.isRunning)
@@ -137,7 +137,7 @@ import Testing
         let engine = controller()
         await playB(engine)
         monitor.output.devices = ["usb"]
-        monitor.onEvent?(.routeChanged(explainsDevice: true))
+        monitor.onEvent?(.routeChanged(explained: monitor.output.devices))
         await pause(50)
         monitor.output = speaker
         monitor.onEvent?(.outputMayHaveChanged)
@@ -149,6 +149,54 @@ import Testing
         #expect(!engine.isPlaying)
     }
 
+    /// Bluetooth, the speaker by choice, Bluetooth again, then it is lost: the choice is out of date by then.
+    @Test func anExplanationEndsWhenTheDeviceChangesAgain() async {
+        monitor.output = bluetooth
+        let engine = controller()
+        await playB(engine)
+        monitor.output = speaker
+        monitor.onEvent?(.routeChanged(explained: monitor.output.devices))
+        await pause(50)
+        monitor.output = bluetooth
+        monitor.onEvent?(.outputMayHaveChanged)
+        await pause(50)
+        monitor.output = speaker
+        monitor.onEvent?(.outputMayHaveChanged)
+        let changed = Recorder.now
+        await pause(1_000)
+        monitor.onEvent?(.outputLost)
+        await pause(500)
+        #expect(recorder.peak(from: changed + Self.onItsWay) == 0)
+        #expect(!engine.isPlaying)
+    }
+
+    /// The news of a USB device only gets through when the sound has already fallen back to the speaker.
+    @Test func aLateExplanationDoesNotCountForTheSpeaker() async {
+        monitor.output = bluetooth
+        let engine = controller()
+        await playB(engine)
+        monitor.output = speaker
+        monitor.onEvent?(.routeChanged(explained: ["usb"]))
+        let changed = Recorder.now
+        await pause(1_000)
+        monitor.onEvent?(.outputLost)
+        await pause(500)
+        #expect(recorder.peak(from: changed + Self.onItsWay) == 0)
+        #expect(!engine.isPlaying)
+    }
+
+    @Test func severalQuickChangesKeepPlaying() async {
+        let engine = controller()
+        await playB(engine)
+        for device in ["bluetooth", "usb", "hdmi", "airplay"] {
+            monitor.output.devices = [device]
+            monitor.onEvent?(.routeChanged(explained: monitor.output.devices))
+            await pause(900)
+            #expect(engine.isPlaying && engine.isRunning && engine.problem == nil)
+        }
+        engine.stop()
+    }
+
     // MARK: Other output changes
 
     /// Both the quick way, when the system says why the device changed, and the fallback when it never does.
@@ -158,7 +206,7 @@ import Testing
         monitor.output = bluetooth
         monitor.latency.output = 0.2
         monitor.onEvent?(.outputMayHaveChanged)
-        if explained { monitor.onEvent?(.routeChanged(explainsDevice: true)) }
+        if explained { monitor.onEvent?(.routeChanged(explained: monitor.output.devices)) }
         let start = ContinuousClock.now
         await wait("rebuilt") { engine.latency.output == 0.2 }
         #expect(explained == (start.duration(to: .now) < .seconds(1)))
@@ -190,7 +238,7 @@ import Testing
         await playB(engine)
         let before = engine.engineInUse
         monitor.onEvent?(.outputMayHaveChanged)
-        monitor.onEvent?(.routeChanged(explainsDevice: false))
+        monitor.onEvent?(.routeChanged(explained: nil))
         await pause(600)
         #expect(before != nil && engine.engineInUse === before)
         #expect(engine.currentPosition().isPlaying)
@@ -291,7 +339,7 @@ import Testing
 
         if outputChanges {
             monitor.output = bluetooth
-            monitor.onEvent?(.routeChanged(explainsDevice: true))
+            monitor.onEvent?(.routeChanged(explained: monitor.output.devices))
             await pause(400)
             #expect(!engine.isRunning)
         }
