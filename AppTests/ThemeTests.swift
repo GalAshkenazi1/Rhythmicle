@@ -53,12 +53,12 @@ import Testing
         #expect(Contrast.ratio(Theme.RGB.ground, Theme.RGB.text) >= 4.5, "The play button: ground on text")
     }
 
-    @Test func textAndFamiliesStandOutOnEveryPresetTint() throws {
-        for preset in try PresetLibrary.load() {
-            let tint = try #require(preset.makeSong().boxes[0].tint)
-            #expect(Contrast.ratio(Theme.RGB.muted, tint) >= 4.5, "\(preset.id)")
+    @Test func textAndFamiliesStandOutOnEveryTint() throws {
+        let presets = try PresetLibrary.load().map { ($0.id, try #require($0.makeSong().boxes[0].tint)) }
+        for (name, tint) in presets + Theme.boxTints {
+            #expect(Contrast.ratio(Theme.RGB.muted, tint) >= 4.5, "\(name)")
             for role in VoiceRole.allCases {
-                #expect(Contrast.ratio(Theme.rgb(for: role), tint) >= 3, "\(role) on \(preset.id)")
+                #expect(Contrast.ratio(Theme.rgb(for: role), tint) >= 3, "\(role) on \(name)")
             }
         }
     }

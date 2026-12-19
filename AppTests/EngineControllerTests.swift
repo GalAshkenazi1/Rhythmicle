@@ -494,7 +494,7 @@ import Testing
         let engine = controller(backwards)
         let store = try SongStore(directory: .temporaryDirectory.appending(path: UUID().uuidString))
         let model = AppModel(store: store, engine: engine, presets: [], song: backwards)
-        engine.setMode(.chain)
+        model.setPlayMode(.chain)
         model.play()
         await wait("plays") { engine.currentPosition().isPlaying }
         #expect(engine.currentPosition().boxID == b.id && engine.currentPosition().mode == .chain)
@@ -547,6 +547,33 @@ import Testing
         var song = song()
         song.chain = [b, a].map { ChainEntry(boxID: $0.id, repeats: 1) }
         return song
+    }
+
+    /// The model does not ask the engine, so both must come to the same mode.
+    @Test func modelAndEngineAgreeOnTheMode() async throws {
+        let engine = controller(backwards)
+        let store = try SongStore(directory: .temporaryDirectory.appending(path: UUID().uuidString))
+        let model = AppModel(store: store, engine: engine, presets: [], song: backwards)
+        func agree(_ mode: PlayMode, _ when: Comment) async {
+            #expect(model.playMode == mode, when)
+            await wait(when) { engine.currentPosition().mode == mode }
+        }
+        await agree(.jam, "after opening a song")
+        model.setPlayMode(.chain)
+        await agree(.chain, "chosen")
+        model.tapBox(a.id)
+        model.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        await agree(.chain, "playing")
+        monitor.output = bluetooth
+        monitor.onEvent?(.routeChanged(explained: monitor.output.devices))
+        await wait("goes on") { engine.currentPosition().isPlaying }
+        await agree(.chain, "after an output change")
+        model.tapBox(a.id)
+        await agree(.jam, "after queueing")
+        model.setPlayMode(.chain)
+        model.stop()
+        await agree(.chain, "after a stop")
     }
 
     /// Queueing toggles and leaves chain mode; neither may happen to somebody who only looks for a box to start with.

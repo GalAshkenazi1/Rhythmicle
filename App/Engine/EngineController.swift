@@ -35,7 +35,7 @@ import Observation
     @ObservationIgnored private var pendingStart: TransportCommand?
 
     /// The box the next play starts with, if the user has chosen one since the last.
-    @ObservationIgnored private var selectedBoxID: UUID?
+    private(set) var selectedBoxID: UUID?
     @ObservationIgnored private let kitMaker: KitMaker
 
     /// Called with the present bridge when this is set, and with each new one before it plays; `latency` is up to date by

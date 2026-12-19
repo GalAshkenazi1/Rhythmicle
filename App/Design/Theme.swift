@@ -38,6 +38,12 @@ enum Theme {
         }
     }
 
+    /// The tints a user can choose for a box, all from the presets.
+    static let boxTints: [(name: String, rgb: UInt32)] = [
+        ("Navy", 0x12264A), ("Teal", 0x0E2C38), ("Green", 0x10301F), ("Olive", 0x2A2E12),
+        ("Amber", 0x3D2A0C), ("Rust", 0x3E1C10), ("Wine", 0x3A1030), ("Purple", 0x2A1640),
+    ]
+
     /// The box's tint at the centre, fading into the ground colour. `radius` is where the fade ends: 600 suits an iPad,
     /// and three quarters of the width an iPhone.
     static func background(tint: UInt32?, radius: CGFloat = 600) -> RadialGradient {
@@ -89,7 +95,7 @@ private struct NumeralStyle: ViewModifier {
     }
 }
 
-private extension Color {
+extension Color {
     init(rgb: UInt32) {
         self.init(.sRGB, red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
                   blue: Double(rgb & 0xFF) / 255)

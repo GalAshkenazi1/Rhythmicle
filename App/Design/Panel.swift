@@ -22,10 +22,12 @@ struct PanelStyle: ViewModifier {
     }
 }
 
-/// Reacts to a press at once, and leaves the look to the label.
+/// Reacts to a press at once, and leaves the look to the label. Faint while disabled.
 struct PressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+        configuration.label.opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -47,5 +49,32 @@ struct IconButton: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(title)
+    }
+}
+
+/// The check mark of the mock-ups. Not the system's switch: within a scroll view that misses some quick taps on iPadOS 26.3.
+struct CheckToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6), isOn = configuration.isOn
+        return Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 12) {
+                configuration.label
+                Spacer(minLength: 0)
+                Text(isOn ? "On" : "Off").foregroundStyle(Theme.muted)
+                shape.fill(isOn ? Theme.color(for: .closedHat) : .clear)
+                    .strokeBorder(isOn ? .clear : Theme.muted, lineWidth: 2)
+                    .overlay { if isOn { Image(systemName: "checkmark").bold().foregroundStyle(Theme.ground) } }
+                    .frame(width: 28, height: 28)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // A larger check mark would not fit.
+            }
+            .frame(minHeight: Theme.hitSize)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityLabel { _ in configuration.label }
+        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityAction { configuration.isOn.toggle() }
     }
 }

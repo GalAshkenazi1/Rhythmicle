@@ -9,9 +9,7 @@ extension Song {
 
     /// Spaces and line breaks around the name are removed; a name with nothing else in it is ignored.
     public mutating func rename(to name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        self.name = trimmed
+        if let name = name.trimmed { self.name = name }
     }
 
     public mutating func setBPM(_ bpm: Double) {
@@ -139,7 +137,9 @@ extension Song {
         return true
     }
 
+    /// As with the song's name: trimmed, and ignored if nothing is left.
     public mutating func renameBox(_ id: UUID, to name: String) {
+        guard let name = name.trimmed else { return }
         editBox(id) { $0.name = name }
     }
 
@@ -217,6 +217,14 @@ extension Song {
     private var firstUnusedLetter: String {
         let used = Set(boxes.map(\.name))
         return "ABCDEFGHIJKLMNOP".map(String.init).first { !used.contains($0) } ?? ""
+    }
+}
+
+private extension String {
+    /// Without spaces and line breaks around it. Nil if nothing is left.
+    var trimmed: String? {
+        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

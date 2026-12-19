@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The app's root: Boxes or Library in the sidebar, the circle in the centre, ring lanes beside it, and the tap
-/// pad in a sheet. The sidebar and the tap pad hold placeholders until their own screens are built.
+/// pad in a sheet. The library and the tap pad are placeholders until their own screens are built.
 struct PadRoot: View {
     let model: AppModel
 
@@ -29,14 +29,17 @@ private struct PadLayout: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
-            VStack {
+            VStack(spacing: 0) {
                 Picker("Sidebar", selection: $sidebarArea) {
                     ForEach(SidebarArea.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
-                Spacer()
+                .padding(16)
+                switch sidebarArea {
+                case .boxes: BoxesScreen(model: model)
+                case .library: Spacer()
+                }
             }
-            .padding()
             .background { Theme.ground.ignoresSafeArea() }
             .navigationSplitViewColumnWidth(320)
         } detail: {

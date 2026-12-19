@@ -9,6 +9,7 @@ import Observation
     var problem: String? { get }
     var latency: (output: Double, ioBuffer: Double) { get }
     var mixWithOthers: Bool { get set }
+    var selectedBoxID: UUID? { get }
     func play()
     func stop()
     func select(boxID: UUID)
@@ -29,6 +30,9 @@ extension EngineController: EngineControlling {}
     var selectedRingIndex = 0 { didSet { keepSelectionValid() } }
     /// The step that the step buttons and VoiceOver act on, on the selected ring.
     private(set) var cursorStep = 0
+    /// The engine's mode, which only changes by what is done here. Asking the engine instead would show the old one for a
+    /// moment after each change.
+    private(set) var playMode = PlayMode.jam
     /// Dragging a hit up or down changes how loud it is.
     var velocityMode = false
 
@@ -74,6 +78,7 @@ extension EngineController: EngineControlling {}
         selectedRingIndex = 0
         cursorStep = 0
         engine.apply(song: song)
+        playMode = .jam
         engine.setMode(.jam)
         engine.select(boxID: selectedBoxID)
     }
@@ -138,7 +143,7 @@ extension EngineController: EngineControlling {}
     /// In Jam mode the box on screen is the one that starts. In Chain mode that would keep the chain from ever starting
     /// at its top, so there only a box tapped while stopped counts, which the engine knows already.
     func play() {
-        if engine.currentPosition().mode == .jam { engine.select(boxID: selectedBoxID) }
+        if playMode == .jam { engine.select(boxID: selectedBoxID) }
         engine.play()
     }
 
@@ -148,7 +153,64 @@ extension EngineController: EngineControlling {}
     func tapBox(_ id: UUID) {
         guard song.box(id) != nil else { return }
         selectedBoxID = id
-        if engine.isPlaying { engine.queue(boxID: id) } else { engine.select(boxID: id) }
+        guard engine.isPlaying else { return engine.select(boxID: id) }
+        engine.queue(boxID: id)
+        playMode = .jam // Queueing leaves the chain.
+    }
+
+    /// Choosing the mode that is already on does nothing: the engine would start the chain from its top again.
+    func setPlayMode(_ mode: PlayMode) {
+        guard mode != playMode else { return }
+        playMode = mode
+        engine.setMode(mode)
+    }
+
+    // MARK: Boxes
+
+    var canAddBox: Bool { song.boxes.count < Limits.maxBoxes }
+
+    /// Shows the new box, but does not queue it: it is usually empty.
+    func addBox(duplicating original: UUID? = nil) {
+        var added: UUID?
+        edit { added = $0.addBox(duplicating: original) }
+        if let added { selectedBoxID = added }
+    }
+
+    // MARK: Chain
+
+    /// In Chain mode the entry that plays first: after the next play, or while playing after the next bar line. Nil once
+    /// the chain is running.
+    func firstChainEntry(_ playback: Playback) -> UUID? {
+        guard playMode == .chain else { return nil }
+        func entry(of boxID: UUID?) -> UUID? { (song.chain.first { $0.boxID == boxID } ?? song.chain.first)?.id }
+        guard let heard = playback.heard else { return entry(of: engine.selectedBoxID) }
+        if heard.isCountIn { return entry(of: heard.boxID) }
+        return playback.position.chainEntryID == nil ? entry(of: nil) : nil
+    }
+
+    // MARK: Tempo trainer
+
+    /// A target below the song's tempo would leave the trainer nothing to do, so switching it on raises that.
+    func setTrainer(isOn: Bool) {
+        editTrainer {
+            $0.isOn = isOn
+            if isOn { $0.targetBPM = max($0.targetBPM, song.trainerTargets.lowerBound) }
+        }
+    }
+
+    func changeTrainerTarget(by bpm: Double) {
+        let range = song.trainerTargets
+        editTrainer {
+            // One that a faster song has overtaken goes on from the song's tempo.
+            let target = max($0.targetBPM.rounded(), range.lowerBound) + bpm
+            $0.targetBPM = min(max(target, range.lowerBound), range.upperBound)
+        }
+    }
+
+    func editTrainer(_ change: (inout TempoTrainer) -> Void) {
+        var trainer = song.tempoTrainer
+        change(&trainer)
+        edit { $0.setTempoTrainer(trainer) }
     }
 
     // MARK: Circle
@@ -241,15 +303,25 @@ extension EngineController: EngineControlling {}
 }
 
 /// One look at playback.
-struct Playback {
+struct Playback: Equatable {
     enum BoxState { case plain, current, next }
 
     var position: PlaybackPosition
     /// Nil while stopped, and until the first sound.
     var heard: HeardPosition?
 
-    /// How the strip marks a box. The current box is the one that is heard, or before that the one on screen. If the one
-    /// that is heard has been deleted, none is.
+    static let stopped = Playback(position: .stopped, heard: nil)
+
+    /// The same for as long as nothing happens but time going by, for views that show no clock.
+    var withoutClock: Playback {
+        var copy = self
+        (copy.position.absoluteBeat, copy.position.hostTimeSeconds) = (position.barStartBeat, 0)
+        copy.heard?.beatInBar = 0
+        return copy
+    }
+
+    /// How a box is marked. The current box is the one that is heard, or before that the one on screen. If the one that is
+    /// heard has been deleted, none is.
     func state(of boxID: UUID, shown: UUID) -> BoxState {
         guard let heard else { return boxID == shown ? .current : .plain }
         if boxID == heard.boxID { return .current }
@@ -257,4 +329,27 @@ struct Playback {
         // Between the end of the bar and the moment that reaches the ear, the new box is no longer queued.
         return position.mode == .jam && boxID == position.boxID ? .next : .plain
     }
+
+    /// Nil outside the chain.
+    func chainPlace(in song: Song) -> ChainPlace? {
+        guard position.mode == .chain, let heard, !heard.isCountIn, let entryID = position.chainEntryID else { return nil }
+        if heard.barStartBeat == position.barStartBeat {
+            return ChainPlace(entryID: entryID, bar: position.repeatIndex + 1, bars: position.repeatCount)
+        }
+        // The bar before is still heard, which is either this entry's or the last one of the entry before.
+        if position.repeatIndex > 0 {
+            return ChainPlace(entryID: entryID, bar: position.repeatIndex, bars: position.repeatCount)
+        }
+        guard let index = song.chain.firstIndex(where: { $0.id == entryID }) else { return nil }
+        let entry = song.chain[(index + song.chain.count - 1) % song.chain.count]
+        guard entry.boxID == heard.boxID else { return nil }
+        return ChainPlace(entryID: entry.id, bar: entry.repeats, bars: entry.repeats)
+    }
+}
+
+/// Which bar of which chain entry is heard, counted from 1.
+struct ChainPlace: Equatable {
+    var entryID: UUID
+    var bar: Int
+    var bars: Int
 }

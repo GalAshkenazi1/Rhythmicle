@@ -272,6 +272,14 @@ func moveRingTakesTheFinalIndex(from: Int, to: Int, expected: [VoiceRole]) {
     #expect(song.validate().isEmpty)
 }
 
+@Test func renameBoxTrimsAndIgnoresEmptyNames() {
+    var song = makeSong("AB")
+    song.renameBox(song.id("B"), to: " Fill\n")
+    #expect(song.boxes[1].name == "Fill")
+    song.renameBox(song.id("Fill"), to: " \n")
+    #expect(song.boxes[1].name == "Fill")
+}
+
 @Test func setMeterIgnoresUnsupportedMeters() {
     var song = makeSong()
     let id = song.id("A")

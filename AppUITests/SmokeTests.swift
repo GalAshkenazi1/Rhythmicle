@@ -207,7 +207,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertNotEqual(value(of: tempo), "100 BPM", "There was no drag")
 
         tempo.tap()
-        app.pickerWheels.firstMatch.adjust(toPickerWheelValue: "200")
+        turnWheel(to: "200", in: app)
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(value(of: tempo), "200 BPM")
@@ -269,7 +269,152 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(value(of: a), "")
     }
 
+    // MARK: Boxes screen
+
+    @MainActor
+    func testQueueShowsNext() {
+        let app = launch(in: .landscapeLeft, screenshot: "blank, landscape", arguments: ["-uitest-blank-song"])
+        let a = element("Card A", in: app), b = element("Card B", in: app), status = app.staticTexts["Playback status"]
+        XCTAssertTrue(a.waitForExistence(timeout: 5), "Box A")
+        app.buttons["Add box"].tap()
+        XCTAssertTrue(b.waitForExistence(timeout: 5), "Box B")
+        XCTAssertTrue(value(of: b).contains("on screen"), "A new box is shown: \(value(of: b))")
+
+        // Slow, so that a bar lasts long enough to look at.
+        app.buttons["Tempo"].tap()
+        turnWheel(to: "40", in: app)
+        app.buttons["Done"].tap()
+        a.tap()
+        app.buttons["Play"].tap()
+        wait(for: "Count-in", in: status)
+        wait(for: "BPM", in: status)
+        XCTAssertTrue(value(of: a).contains("Playing"), value(of: a))
+        b.tap()
+        wait(forValue: "Next", in: b)
+        attachScreenshot("boxes, next")
+        b.tap()
+        wait(forValue: "on screen", in: b)
+        XCTAssertFalse(value(of: b).contains("Next"), "The second tap cancels: \(value(of: b))")
+        b.tap()
+        wait(forValue: "Playing", in: b)
+        XCTAssertFalse(value(of: a).contains("Playing"), value(of: a))
+    }
+
+    @MainActor
+    func testChain() {
+        let app = launch(in: .landscapeLeft, screenshot: "blank, landscape", arguments: ["-uitest-blank-song"])
+        let a = element("Card A", in: app), b = element("Card B", in: app)
+        let first = app.buttons["Chain 1"], second = app.buttons["Chain 2"]
+        app.buttons["Add box"].tap()
+        app.buttons["Add to chain"].tap()
+        app.buttons["B, 4/4"].tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        app.buttons["Chain"].tap()
+        wait(forValue: "Plays first", in: first)
+        b.tap()
+        wait(forValue: "Plays first", in: second)
+        XCTAssertEqual(value(of: first), "")
+
+        second.press(forDuration: 1, thenDragTo: first, withVelocity: .slow, thenHoldForDuration: 0.5)
+        wait(for: "B, once", in: first)
+        first.tap()
+        app.buttons["Move later"].tap()
+        wait(for: "A, once", in: first)
+        attachScreenshot("chain, moved later")
+        XCTAssertFalse(app.buttons["Move later"].exists && app.buttons["Move later"].isEnabled, "It is the last")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        first.tap()
+        app.buttons["Repeats, more"].tap()
+        wait(for: "A, 2 times", in: first)
+        attachScreenshot("chain, repeats")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(app.buttons["Repeats, more"].waitForNonExistence(timeout: 5))
+
+        app.buttons["Play"].tap()
+        wait(forValue: "Plays first", in: second)
+        wait(forValue: "Playing, bar 1 of 1", in: second)
+        attachScreenshot("chain, playing")
+        wait(forValue: "bar 2 of 2", in: first)
+        XCTAssertTrue(value(of: a).contains("bar 2 of 2"), value(of: a))
+        b.tap()
+        let jam = app.buttons["Jam"]
+        XCTAssertTrue(jam.isSelected, "Tapping a box leaves the chain")
+        wait(forValue: "Playing", in: b)
+        XCTAssertEqual(value(of: second), "")
+    }
+
+    @MainActor
+    func testBoxMenuAndTrainer() {
+        let app = launch(in: .landscapeLeft, screenshot: "blank, landscape", arguments: ["-uitest-blank-song"])
+        let a = element("Card A", in: app)
+        a.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Delete…"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Delete…"].isEnabled, "The last box stays")
+        attachScreenshot("box menu")
+        app.buttons["Duplicate"].tap()
+        let b = element("Card B", in: app)
+        XCTAssertTrue(b.waitForExistence(timeout: 5))
+
+        b.press(forDuration: 1)
+        app.buttons["Tempo…"].tap()
+        element("Own tempo", in: app).tap()
+        turnWheel(to: "140", in: app)
+        attachScreenshot("box tempo")
+        app.buttons["Done"].tap()
+        wait(forValue: "140 BPM", in: b)
+
+        b.press(forDuration: 1)
+        app.buttons["Colour…"].tap()
+        app.buttons["Wine"].tap()
+        XCTAssertTrue(app.buttons["Wine"].isSelected)
+        attachScreenshot("box colour")
+        app.buttons["Done"].tap()
+
+        b.press(forDuration: 1)
+        app.buttons["Rename…"].tap()
+        app.textFields.firstMatch.typeText(" fill")
+        attachScreenshot("box rename")
+        app.buttons["Rename"].tap()
+        let fill = element("Card B fill", in: app)
+        XCTAssertTrue(fill.waitForExistence(timeout: 5))
+
+        fill.press(forDuration: 1)
+        app.buttons["Delete…"].tap()
+        attachScreenshot("box delete")
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(fill.waitForNonExistence(timeout: 5))
+
+        element("Tempo trainer", in: app).tap()
+        let progress = app.staticTexts["Trainer progress"]
+        wait(for: "100 now, 120 in 40 loops", in: progress)
+        app.buttons["Stop at 120 BPM"].tap()
+        turnWheel(to: "101", in: app)
+        app.buttons["Done"].tap()
+        app.buttons["Stop at, less"].tap()
+        wait(for: "already at 100", in: progress)
+        XCTAssertFalse(app.buttons["Stop at, less"].isEnabled, "Not below the song's tempo")
+        attachScreenshot("trainer, lowest target")
+        app.buttons["Stop at, more"].tap()
+        attachScreenshot("trainer")
+        app.buttons["Off"].tap()
+        XCTAssertTrue(app.buttons["Off"].isSelected, "The count-in")
+    }
+
     // MARK: Helpers
+
+    /// The wheel tells its last number only once it has come to rest.
+    @MainActor
+    private func turnWheel(to value: String, in app: XCUIApplication) {
+        app.pickerWheels.firstMatch.adjust(toPickerWheelValue: value)
+        sleep(1)
+    }
+
+    @MainActor
+    private func wait(forValue text: String, in element: XCUIElement) {
+        let contains = NSPredicate(format: "value CONTAINS %@", text)
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: contains, object: element)], timeout: 15)
+        XCTAssertEqual(result, .completed, "\(text), but it says \(value(of: element))")
+    }
 
     @MainActor
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {

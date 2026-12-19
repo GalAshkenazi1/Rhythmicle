@@ -98,10 +98,163 @@ import Testing
         #expect(engine.calls == [.select(a), .play])
 
         model.stop()
-        engine.mode = .chain
+        model.setPlayMode(.chain)
         engine.calls = []
         model.play()
         #expect(engine.calls == [.play])
+    }
+
+    @Test func queueingLeavesChainMode() throws {
+        let model = try modelWithThreeBoxes(), b = model.song.boxes[1].id
+        model.setPlayMode(.chain)
+        #expect(model.playMode == .chain && engine.mode == .chain)
+        model.tapBox(b)
+        #expect(model.playMode == .chain, "While stopped a tap only chooses where to start")
+        model.play()
+        engine.calls = []
+        model.tapBox(b)
+        #expect(engine.calls == [.queue(b)])
+        #expect(model.playMode == .jam && engine.mode == .jam)
+    }
+
+    /// Each time the engine is told, it starts the chain from its top.
+    @Test func choosingChainTwiceDoesNotRestartIt() throws {
+        let model = try modelWithThreeBoxes()
+        engine.calls = []
+        model.setPlayMode(.chain)
+        model.play()
+        model.setPlayMode(.chain)
+        #expect(engine.calls == [.setMode(.chain), .play])
+        model.setPlayMode(.jam)
+        model.setPlayMode(.jam)
+        #expect(engine.calls.suffix(2) == [.play, .setMode(.jam)])
+        model.setPlayMode(.chain)
+        model.load(.blank(name: "Other"))
+        #expect(model.playMode == .jam)
+    }
+
+    @Test func tappingTheQueuedBoxAgainCancels() throws {
+        let model = try modelWithThreeBoxes(), a = model.song.boxes[0].id, b = model.song.boxes[1].id
+        model.play()
+        model.tapBox(b)
+        #expect(model.playback.state(of: b, shown: model.selectedBoxID) == .next)
+        model.tapBox(b)
+        #expect(model.playback.state(of: b, shown: model.selectedBoxID) == .plain)
+        #expect(model.playback.state(of: a, shown: model.selectedBoxID) == .current)
+        #expect(model.selectedBoxID == b, "It stays on screen")
+    }
+
+    /// It is shown, but an empty box must not cut into what is playing.
+    @Test func anAddedBoxIsShownNotQueued() throws {
+        let model = try modelWithThreeBoxes(), a = model.song.boxes[0].id
+        model.play()
+        engine.calls = []
+        model.addBox()
+        #expect(model.selectedBoxID == model.song.boxes[3].id)
+        model.addBox(duplicating: a)
+        #expect(model.selectedBoxID == model.song.boxes[1].id)
+        #expect(engine.calls == [.apply, .apply])
+        for _ in 0..<20 { model.addBox() }
+        #expect(model.song.boxes.count == 16 && !model.canAddBox)
+        #expect(model.selectedBoxID == model.song.boxes[15].id)
+    }
+
+    // MARK: Chain
+
+    /// Boxes A, B, C and D; the chain is A twice, B, A.
+    private func modelWithChain() throws -> AppModel {
+        var song = Song.blank(name: "Test")
+        for _ in 0..<3 { song.addBox(duplicating: nil) }
+        song.setRepeats(2, at: 0)
+        song.appendChainEntry(boxID: song.boxes[1].id, repeats: 1)
+        song.appendChainEntry(boxID: song.boxes[0].id, repeats: 1)
+        return try model(song)
+    }
+
+    @Test func theChainSaysWhereItStarts() throws {
+        let model = try modelWithChain(), boxes = model.song.boxes.map(\.id), chain = model.song.chain.map(\.id)
+        #expect(model.firstChainEntry(model.playback) == nil, "Nowhere in Jam mode")
+        model.tapBox(boxes[1])
+        model.setPlayMode(.chain)
+        #expect(model.firstChainEntry(model.playback) == chain[0], "At its top, whatever is on screen")
+        model.tapBox(boxes[1])
+        #expect(model.firstChainEntry(model.playback) == chain[1], "Unless a box is tapped")
+        model.tapBox(boxes[3])
+        #expect(model.firstChainEntry(model.playback) == chain[0], "That is in the chain")
+
+        model.tapBox(boxes[1])
+        engine.isCountingIn = true
+        model.play()
+        #expect(model.firstChainEntry(model.playback) == chain[1], "Also during the count-in")
+        engine.isCountingIn = false
+        engine.chainEntryID = chain[1]
+        #expect(model.firstChainEntry(model.playback) == nil, "It has started")
+
+        model.tapBox(boxes[3])
+        engine.chainEntryID = nil
+        model.setPlayMode(.chain)
+        #expect(model.firstChainEntry(model.playback) == chain[0], "Waits for the bar line")
+        model.edit { $0.chain = [] }
+        #expect(model.firstChainEntry(model.playback) == nil)
+    }
+
+    /// The position is that of the latest block, and may be a bar ahead of the ear.
+    @Test func chainPlaceFollowsTheEar() throws {
+        let song = try modelWithChain().song, chain = song.chain, a = song.boxes[0].id, b = song.boxes[1].id
+        func place(_ entry: Int, repeat index: Int, heard: UUID, isPreviousBar: Bool, mode: PlayMode = .chain) -> ChainPlace? {
+            var position = PlaybackPosition.stopped
+            (position.isPlaying, position.mode, position.barStartBeat) = (true, mode, 8)
+            (position.boxID, position.chainEntryID) = (chain[entry].boxID, chain[entry].id)
+            (position.repeatIndex, position.repeatCount) = (index, chain[entry].repeats)
+            return Playback(position: position, heard: HeardPosition(
+                boxID: heard, beatInBar: 0, barLength: 4, barStartBeat: isPreviousBar ? 4 : 8, bpm: 100,
+                isCountIn: false)).chainPlace(in: song)
+        }
+        #expect(place(0, repeat: 1, heard: a, isPreviousBar: false) == ChainPlace(entryID: chain[0].id, bar: 2, bars: 2))
+        #expect(place(0, repeat: 1, heard: a, isPreviousBar: true) == ChainPlace(entryID: chain[0].id, bar: 1, bars: 2))
+        #expect(place(1, repeat: 0, heard: a, isPreviousBar: true) == ChainPlace(entryID: chain[0].id, bar: 2, bars: 2))
+        #expect(place(0, repeat: 0, heard: a, isPreviousBar: true) == ChainPlace(entryID: chain[2].id, bar: 1, bars: 1))
+        #expect(place(1, repeat: 0, heard: b, isPreviousBar: true) == nil, "Not the box that came before it")
+        #expect(place(0, repeat: 0, heard: a, isPreviousBar: false, mode: .jam) == nil)
+    }
+
+    // MARK: Tempo trainer
+
+    @Test func switchingTheTrainerOnGivesItSomethingToDo() throws {
+        let model = try model()
+        model.setBPM(140)
+        model.setTrainer(isOn: true)
+        #expect(model.song.tempoTrainer == TempoTrainer(isOn: true, targetBPM: 140), "Not below the song's tempo")
+        model.changeTrainerTarget(by: -1)
+        #expect(model.song.tempoTrainer.targetBPM == 140)
+        model.changeTrainerTarget(by: 1)
+        #expect(model.song.tempoTrainer.targetBPM == 141)
+        model.setBPM(150)
+        model.changeTrainerTarget(by: 1)
+        #expect(model.song.tempoTrainer.targetBPM == 151, "One step up is always above the song's tempo")
+        model.setBPM(300)
+        model.changeTrainerTarget(by: 1)
+        #expect(model.song.tempoTrainer.targetBPM == 300)
+    }
+
+    @Test func trainerProgress() {
+        var song = Song.blank(name: "Test")
+        song.setBPM(96)
+        song.setTempoTrainer(TempoTrainer(isOn: true, stepBPM: 2, everyLoops: 4, targetBPM: 120))
+        func progress(_ bpm: Double?) -> TrainerProgress {
+            TrainerProgress(song: song, playback: Playback(position: .stopped, heard: bpm.map {
+                HeardPosition(boxID: song.boxes[0].id, beatInBar: 0, barLength: 4, barStartBeat: 0, bpm: $0, isCountIn: false)
+            }))
+        }
+        #expect(progress(nil).fraction == 0 && progress(nil).caption == "96 now, 120 in 48 loops")
+        #expect(progress(102).fraction == 0.25 && progress(102).caption == "102 now, 120 in up to 36 loops")
+        #expect(progress(120).fraction == 1 && progress(120).caption == "120 reached")
+        song.tempoTrainer.everyLoops = 1
+        #expect(progress(118).caption == "118 now, 120 in up to 1 loop")
+        song.setBPMOverride(60, boxID: song.boxes[0].id)
+        #expect(progress(66).fraction == 0.25, "A box with its own tempo gets the same increase")
+        song.setBPM(130)
+        #expect(progress(nil).fraction == 0 && progress(nil).caption == "The song is already at 130 BPM. Choose a higher one.")
     }
 
     @Test func nothingIsHeardWhileStopped() throws {
@@ -350,6 +503,8 @@ import Testing
     /// False while the kit is still on its way.
     var isReady = true
     var isCountingIn = false
+    var chainEntryID: UUID?
+    private(set) var selectedBoxID: UUID?
     private var boxID: UUID?
     private var queuedBoxID: UUID?
 
@@ -358,6 +513,7 @@ import Testing
         problem = nextProblem.take()
         guard problem == nil else { return }
         isPlaying = true
+        selectedBoxID = nil
         startedAt = ProcessInfo.processInfo.systemUptime
     }
 
@@ -370,16 +526,21 @@ import Testing
     func select(boxID: UUID) {
         calls.append(.select(boxID))
         self.boxID = boxID
+        selectedBoxID = boxID
     }
 
     func queue(boxID: UUID) {
         calls.append(.queue(boxID))
-        queuedBoxID = boxID
+        queuedBoxID = queuedBoxID == boxID ? nil : boxID
+        mode = .jam
     }
 
     func setMode(_ mode: PlayMode) {
         calls.append(.setMode(mode))
         self.mode = mode
+        guard mode == .chain else { return }
+        selectedBoxID = nil
+        queuedBoxID = nil
     }
 
     func apply(song: Song) {
@@ -398,6 +559,6 @@ import Testing
         }
         return PlaybackPosition(isPlaying: true, absoluteBeat: 0, barStartBeat: 0, barLengthBeats: 4, bpm: song.bpm,
                                 boxID: boxID, queuedBoxID: queuedBoxID, isCountIn: isCountingIn, hostTimeSeconds: startedAt,
-                                mode: mode)
+                                mode: mode, chainEntryID: chainEntryID)
     }
 }

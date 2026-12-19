@@ -1203,21 +1203,22 @@ No code. Done when every verification command prints what's listed.
 - Consumes: Task 7 ops, `EngineControlling.select/queue/setMode`, `PlaybackPosition.queuedBoxID` (for the *next* border).
 - Produces: `AppModel` gains `playMode: PlayMode`; `func tapBox(_ id: UUID)` (created in Task 17) — when stopped:
   show it and `engine.select(boxID:)`, which neither toggles nor changes the mode; when playing: show it and `engine.queue(boxID:)`.
-- `playMode` follows `position.mode`, because queueing a box in chain mode leaves it. A command takes a block to show, so for
-  a moment after the user's own change keep his value, or the control flickers back. Call `setMode(.chain)` only on a
-  real change: each call starts the chain from the top.
+- `playMode` follows the engine's mode, because queueing a box in chain mode leaves it. The model keeps it and changes it together
+  with each command, since the engine never changes it by itself; `position.mode` shows a command only a block later, and the
+  control would flicker back. Call `setMode(.chain)` only on a real change: each call starts the chain from the top.
 - "Next" is shown only while playing. `repeatIndex` counts from 0: show it + 1.
 - UI (mock-up "Boxes and chain"; lives in the sidebar, so it must fit 320 pt wide): 2-column `LazyVGrid` of `BoxCard`s (mini circle = `CircleCanvas` in compact mode,
   name, "7/8, 96 BPM", state line "Playing · bar 3 of 4"/"Next, at bar end"); context menu: duplicate, rename, set BPM
   override, tint colour (8 swatches + none), delete (confirmation). "+" card adds a box. Jam / Chain segmented control. `ChainStrip`: pills "A×4",
-  drag to reorder, tap to edit repeats (stepper 1–16), "+" opens a box picker. `TempoTrainerCard`: on/off, step BPM,
+  drag to reorder, tap to edit repeats (stepper 1–16), move or remove it, "+" opens a box picker; the entry that plays, or plays first, is marked. `TempoTrainerCard`: on/off, step BPM,
   every N loops, target BPM, progress bar (`song.bpm…target`). Count-in picker (Off / 1 bar / 2 bars).
-- [ ] **Step 1: Write the failing tests:** `tapBoxWhilePlayingQueues` (fake engine
+- [x] **Step 1: Write the failing tests:** `tapBoxWhilePlayingQueues` (fake engine
   records `queue`), `queueingLeavesChainMode`, `choosingChainTwiceDoesNotRestartIt`, UI test `testQueueShowsNext` (blank song + one added box, play, tap box B → B card shows "Next").
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** (invoke `mobile-app-ui-design` first). **Step 4: Run** → PASS.
-- [ ] **Step 5: Screenshot + `ui-ux-pro-max` checklist; device check:** queue switches land exactly on the bar line
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement** (invoke `mobile-app-ui-design` first). **Step 4: Run** → PASS.
+- [x] **Step 5: Screenshot + `ui-ux-pro-max` checklist.**
+- [ ] **Step 5b: Device check:** queue switches land exactly on the bar line
   by ear at 60 and 180 BPM; the trainer raises tempo as configured.
-- [ ] **Step 6: Commit** `"Boxes, chain and tempo trainer"`.
+- [x] **Step 6: Commit** `"Boxes, chain and tempo trainer"`.
 
 ### Task 19: Library, kits, settings and autosave
 

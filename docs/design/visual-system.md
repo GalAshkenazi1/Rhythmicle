@@ -17,7 +17,7 @@ a screen; everything around it stays flat and quiet (no shadows, no gradients on
 | `text` | #F1EEFA | 15.8 | 14.0 | 12.0 | text, icons, the play button's fill, the playing box |
 | `muted` | #A9A3C7 | 7.5 | 6.7 | 5.7 | secondary text, inactive icons |
 | coral | #FF6B4A | 6.4 | 5.7 | 4.9 | kick, toms · Record |
-| yellow | #F7D354 | 12.4 | 11.0 | 9.4 | snare, rim · "next" box: dashed border in the strip under the circle, solid on the Boxes screen |
+| yellow | #F7D354 | 12.4 | 11.0 | 9.4 | snare, rim · "next" box: dashed border, in the strip and on the Boxes screen |
 | magenta | #E879F9 | 7.3 | 6.5 | 5.6 | clap |
 | cyan | #6FD3F0 | 10.5 | 9.4 | 8.0 | hats, cymbals, shaker · switches and progress |
 | lilac | #A99BFF | 7.6 | 6.7 | 5.7 | cowbell, clave, click |
@@ -26,8 +26,10 @@ Contrast is WCAG 2.x; text needs 4.5, drawn shapes 3. **No value was changed fro
 
 - `line` is too faint to carry meaning. A state needs a `text` or family-coloured border, or a `panel` fill, plus a word
   or an icon. With Increase Contrast on, draw borders in `muted`.
-- The app's tint is `text`. Buttons filled with it need `.foregroundStyle(Theme.ground)`; give every `Toggle` the cyan tint,
-  because its white knob disappears on `text`.
+- The app's tint is `text`. Buttons filled with it need `.foregroundStyle(Theme.ground)`; give every `Toggle` the
+  `CheckToggleStyle`: cyan, as in the mock-ups. (The system's switch misses quick taps inside a scroll view on iPadOS 26.3.)
+- A disabled button is drawn at 0.35 (`PressStyle`).
+- Chain: the entry that is heard is filled with `text`; the one that plays first has a play sign and a `text` border.
 - Background: `Theme.background(tint:)`, centred on the circle. Pass `radius:` = ¾ of the width on iPhone.
 - A tint the user picks must keep `Contrast.ratio(muted, tint) ≥ 4.5`. All preset tints do (tested).
 
@@ -158,6 +160,7 @@ depth of the rim-tap area at 3 and 9 o'clock (above and below in landscape); it 
 - Transport row at the bottom of the circle column, play on the left as in the mock-ups: within reach of the left thumb
   on a held iPad. Box strip directly above it, since both are used while playing.
 - Icon-only buttons need an accessibility label. Drags (velocity, BPM, chain order) need a button or adjustable action too.
+  What can be dragged gets no context menu: both want the long press.
 
 ## Ideas for the owner
 

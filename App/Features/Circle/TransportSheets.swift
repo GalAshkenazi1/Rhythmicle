@@ -76,8 +76,8 @@ struct TempoSheet: View {
     }
 }
 
-private extension View {
-    /// The Mac has no wheels.
+extension View {
+    /// A picker for many numbers. The Mac has no wheels.
     @ViewBuilder func numberWheel() -> some View {
         #if os(iOS)
         pickerStyle(.wheel)
