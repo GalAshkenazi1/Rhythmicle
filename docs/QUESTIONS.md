@@ -11,10 +11,7 @@ Last updated: 19 December 2026
 |---|---|---|---|
 | 14 | Trust the app on the iPad, then try the sound | **Yes, for finishing Session 2.** Not for building | Now |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
-| 18 | Five small choices about the look | No | Session 3a |
-| 19 | What should tapping a box do while the beat plays? | No | Session 3a |
 | 17 | Cut the silence at the start of imported samples? | No | Session 3b |
-| 12 | GarageBand or Logic? | No | Task 21a |
 | 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
 
 ### 14. Trust the app on the iPad, then try the sound
@@ -60,33 +57,6 @@ loudness between presets: each file was turned down by a different amount.
 
 **Your answer:**
 
-### 18. Five small choices about the look
-**Blocking progress?** No. I build the default, and each one is easy to change later.
-
-The picture is `docs/design/visual-system.png`: colours, lettering and example rings. Is the overall look right?
-
-| | Choice | Default until you answer |
-|---|---|---|
-| a | **Tapping small rings.** With 32 steps, the inner rings are too small to tap exactly. Tapping just outside the outermost ring could switch that step on the ring you've selected | Yes, add it |
-| b | **Ring spacing.** With only 2 or 3 rings, keep them closer together, as in your mock-up, so the hats aren't tiny in the middle | Yes |
-| c | **Quiet hits** are drawn fainter. Add a thin bright edge, so they're easier to see? | No, only fainter |
-| d | **Song titles:** "Amen break" as in the mock-ups, or "AMEN BREAK" as in the videos? | Amen break |
-| e | **If Reduce Motion is on** in the iPad's settings: should the playhead still go round? The effects stop either way | Yes, it keeps moving |
-
-**Your answer:**
-
-### 19. What should tapping a box do while the beat plays?
-**Blocking progress?** No. I build option a.
-
-Tapping another box while the beat plays makes it start at the next bar line. What should the big circle show?
-
-- **a) The box you tapped, straight away (default).** You can look at it and change it before it starts.
-- **b) The box that's playing.** The circle changes when the sound changes, so it always shows what you hear.
-
-Either way, when you press play in Jam mode, the box on the screen is the one that starts.
-
-**Your answer:**
-
 ### 17. Cut the silence at the start of imported samples?
 **Blocking progress?** No.
 
@@ -111,9 +81,8 @@ It's used exactly as you wrote it. The usual spelling of the word is "rhythm", w
 
 **Your answer:**
 
-Question 12 is further down, with the answers you've already given.
 
-## Answered, except 12
+## Answered, or not needed now
 
 ## 1. Fix the signing certificate
 **Blocking progress?** Yes, for running on the iPad (Task 13). Building and the simulator carry on without it.
@@ -237,7 +206,7 @@ Which one do you use on the Mac? It's for checking MIDI and exported files.
 
 **Default:** GarageBand.
 
-**Your answer:** 
+**Your answer:** not needed now. MIDI is postponed (19 December), and exported audio opens in either.
 
 ## 13. Do you want Ableton Link or a real iPhone test?
 **Blocking progress?** No.
@@ -250,3 +219,30 @@ Both are optional.
 **Default:** skip both. The iPhone layout is checked in the simulator only.
 
 **Your answer:** skip.
+
+## 18. Five small choices about the look
+**Blocking progress?** No. I build the default, and each one is easy to change later.
+
+The picture is `docs/design/visual-system.png`: colours, lettering and example rings. Is the overall look right?
+
+| | Choice | Default until you answer |
+|---|---|---|
+| a | **Tapping small rings.** With 32 steps, the inner rings are too small to tap exactly. Tapping just outside the outermost ring could switch that step on the ring you've selected | Yes, add it |
+| b | **Ring spacing.** With only 2 or 3 rings, keep them closer together, as in your mock-up, so the hats aren't tiny in the middle | Yes |
+| c | **Quiet hits** are drawn fainter. Add a thin bright edge, so they're easier to see? | No, only fainter |
+| d | **Song titles:** "Amen break" as in the mock-ups, or "AMEN BREAK" as in the videos? | Amen break |
+| e | **If Reduce Motion is on** in the iPad's settings: should the playhead still go round? The effects stop either way | Yes, it keeps moving |
+
+**Your answer:** the screens look great (19 December). The defaults stay.
+
+## 19. What should tapping a box do while the beat plays?
+**Blocking progress?** No. I build option a.
+
+Tapping another box while the beat plays makes it start at the next bar line. What should the big circle show?
+
+- **a) The box you tapped, straight away (default).** You can look at it and change it before it starts.
+- **b) The box that's playing.** The circle changes when the sound changes, so it always shows what you hear.
+
+Either way, when you press play in Jam mode, the box on the screen is the one that starts.
+
+**Your answer:** ok: a, the box you tapped (19 December).

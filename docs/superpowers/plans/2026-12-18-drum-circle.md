@@ -19,6 +19,12 @@ XCUITest, XcodeGen, XcodeBuildMCP (Claude Code ↔ simulator), optional Ableton 
 Mock-ups: `docs/design/mockups/*.png` (Circle editor, Boxes and chain, Tap pad). Reference stills: `docs/design/reference/`.
 Sessions and checkpoints: `docs/META_PLAN.md`.
 
+## Scope now
+
+**MIDI is postponed** (owner, 19 December 2026): no MIDI file export and no live MIDI out, on any device. Skip Tasks 23 and 24 and the MIDI parts of
+Tasks 19, 21a, 21b, 22 and 26; build no MIDI settings, buttons or placeholders. `RenderBridge.midiEvents` and
+`onBridgeChange` exist already and stay: a queue nobody reads is harmless. The task texts are kept for later.
+
 ## Global Constraints
 
 - Deployment targets iOS / iPadOS **18.0** and macOS **15.0**. **iPad is primary**: its split view must be solid before
@@ -1213,6 +1219,8 @@ No code. Done when every verification command prints what's listed.
 
 ### Task 19: Library, kits, settings and autosave
 
+> **MIDI is postponed** (owner, 19 December 2026): leave out the MIDI section and its two settings.
+
 **Files:**
 - Create: `App/Features/Library/{LibraryScreen,KitsScreen,SettingsScreen}.swift`
 - Modify: `App/AppModel.swift` (autosave, kit selection, settings persistence), `Sources/DrumAudio/Kit/KitImporter.swift` (move
@@ -1358,6 +1366,9 @@ No code. Done when every verification command prints what's listed.
 
 ### Task 21a: macOS target, audio engine and virtual MIDI source
 
+> **MIDI is postponed** (owner, 19 December 2026): build the target, the audio engine and the output monitor only; no `MIDIOut`, `GMNoteMap`,
+> `MIDIScheduling` or their tests.
+
 **Files:**
 - Create: `App/Platform/macOS/OutputDeviceMonitor.swift`, `App/Engine/MIDIOut.swift`,
   `Sources/DrumCore/Export/{GMNoteMap,MIDIScheduling}.swift`
@@ -1434,6 +1445,8 @@ No code. Done when every verification command prints what's listed.
 - [ ] **Step 10: Commit** `"macOS target, device audio and virtual MIDI source"`.
 
 ### Task 21b: Mac windows
+
+> **MIDI is postponed** (owner, 19 December 2026): no `MIDIOut` attachment and no `midiFollowsThePlayingWindow`.
 
 **Files:**
 - Create: `App/Platform/macOS/{MacScenes,SongWindow}.swift`, `App/PlaybackCoordinator.swift`
@@ -1552,6 +1565,8 @@ No code. Done when every verification command prints what's listed.
 
 ### Task 22: Audio export
 
+> **MIDI is postponed** (owner, 19 December 2026): the export sheet offers audio formats only.
+
 **Files:**
 - Create: `Sources/DrumCore/Export/ExportRange.swift`, `Sources/DrumAudio/Export/AudioExporter.swift`,
   `App/Features/Library/ExportSheet.swift`
@@ -1588,6 +1603,8 @@ No code. Done when every verification command prints what's listed.
 
 ### Task 23: MIDI file export
 
+> **MIDI is postponed** (owner, 19 December 2026): skip.
+
 **Files:**
 - Create: `Sources/DrumCore/Export/MIDIFileWriter.swift`
 - Modify: `App/Features/Library/ExportSheet.swift` (format "MIDI file (.mid)")
@@ -1622,6 +1639,8 @@ No code. Done when every verification command prints what's listed.
 - [ ] **Step 5: Check** by importing an exported file into GarageBand/Logic on the Mac. **Commit** `"MIDI file export"`.
 
 ### Task 24: Live MIDI out
+
+> **MIDI is postponed** (owner, 19 December 2026): skip.
 
 **Files:**
 - Create: `App/Platform/iOS/{BluetoothMIDIPicker,NetworkMIDI}.swift`
@@ -1704,8 +1723,8 @@ No new code unless a check fails (then fix test-first, in the owning task's file
 - [ ] Chain + tempo trainer 90 → 120 (+2 every 4 loops) behaves as set; stopping resets to 90.
 - [ ] Count-in 2 bars in 5/4 clicks 10 times, accent on 1 and 6.
 - [ ] Tap pad: record a snare part with snap off, undo a pass, record again; result matches what was played.
-- [ ] Export WAV + M4A + MIDI of the same chain; all three line up in a DAW.
-- [ ] MIDI out drives a Mac instrument in time; Bluetooth MIDI to any BLE device if available.
+- [ ] Export WAV + M4A of the same chain; both line up in a DAW. (MIDI: postponed.)
+- Postponed: MIDI out drives a Mac instrument in time; Bluetooth MIDI to any BLE device if available.
 - [ ] Kill the app mid-edit → relaunch → the last edit (older than 1 s) is there.
 - [ ] iPad: split view in both orientations and in a narrow window; VoiceOver can build a simple beat.
 - [ ] iPhone simulator: every screen works on the smallest and largest iPhone.

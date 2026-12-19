@@ -23,7 +23,8 @@ Goals
 - Sample-accurate timing, including polyrhythms (e.g. 5 against 16), swing and humanize.
 - Editing by tapping the circle; changes are heard on the next pass of the playhead without stopping.
 - Multi-bar songs ("boxes") with live switching at the bar line.
-- Audio export, MIDI-file export, live MIDI out; Ableton Link last (optional).
+- Audio export. **MIDI is postponed** (owner, 19 December 2026): MIDI-file export and live MIDI out are described below for later,
+  not built now. Ableton Link is skipped.
 
 Non-goals (v1)
 - Rings with different loop lengths that drift (polymeter) — every ring in a box spans the same bar.
