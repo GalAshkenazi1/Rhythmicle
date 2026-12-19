@@ -27,6 +27,14 @@ import Testing
         }
     }
 
+    @Test func surfacesAndTextKeepTheirColours() {
+        #expect(Theme.RGB.ground == 0x16132B)
+        #expect(Theme.RGB.panel == 0x211D3D)
+        #expect(Theme.RGB.line == 0x3A3460)
+        #expect(Theme.RGB.text == 0xF1EEFA)
+        #expect(Theme.RGB.muted == 0xA9A3C7)
+    }
+
     /// The colour on screen is the one the contrast was measured on.
     @Test func coloursAreDrawnAsMeasured() {
         let drawn = Theme.color(for: .kick).resolve(in: EnvironmentValues())

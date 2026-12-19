@@ -17,7 +17,7 @@ a screen; everything around it stays flat and quiet (no shadows, no gradients on
 | `text` | #F1EEFA | 15.8 | 14.0 | 12.0 | text, icons, the play button's fill, the playing box |
 | `muted` | #A9A3C7 | 7.5 | 6.7 | 5.7 | secondary text, inactive icons |
 | coral | #FF6B4A | 6.4 | 5.7 | 4.9 | kick, toms · Record |
-| yellow | #F7D354 | 12.4 | 11.0 | 9.4 | snare, rim · "next" box (dashed border) |
+| yellow | #F7D354 | 12.4 | 11.0 | 9.4 | snare, rim · "next" box: dashed border in the strip under the circle, solid on the Boxes screen |
 | magenta | #E879F9 | 7.3 | 6.5 | 5.6 | clap |
 | cyan | #6FD3F0 | 10.5 | 9.4 | 8.0 | hats, cymbals, shaker · switches and progress |
 | lilac | #A99BFF | 7.6 | 6.7 | 5.7 | cowbell, clave, click |
@@ -51,10 +51,10 @@ Archivo, one family. All sizes are in points at the default text size.
 
 | Token | Font | Use |
 |---|---|---|
-| `title()` | 34 extra bold | song name, screen title. One line, `minimumScaleFactor(0.7)` |
-| `body()` | 17 regular | everything; `.bold()` for lane names, section headings |
-| `caption()` | 13 regular | genre line, tile labels, usually `muted` |
-| `numeralStyle(size:)` | condensed bold, equal-width digits | BPM and meter 34, step counts and box names 22 |
+| `title()` | 34 extra bold | song name, screen title. One line, `minimumScaleFactor(0.7)`; two lines at the accessibility sizes. Also the letter on a box card |
+| `body()` | 17 regular | everything; `.bold()` for lane names, section headings, step counts (add `.monospacedDigit()`) and a card's meter and BPM line |
+| `caption()` | 13 regular | genre line, tile labels, usually `muted`; `.bold()` for the letter in the box strip |
+| `numeralStyle(size:)` | condensed bold, equal-width digits | only the BPM and meter tiles, 34 |
 
 - Text follows Dynamic Type by itself. For numerals use the view modifier `.numeralStyle(size:)`, which scales like `.title`.
   `Typography.numeral(size:)` is fixed: use it only in a `Canvas` or a thumbnail.
@@ -76,32 +76,35 @@ Archivo, one family. All sizes are in points at the default text size.
 
 ## The circle
 
-`R` = radius of the outermost ring. `g` = ring gap, at most 0.24 R (so few rings don't get huge dots).
+`R` = radius of the outermost ring. `g` = ring gap: 0.24 R up to 4 rings, 0.72 R ÷ (rings − 1) from 5.
 Sizes are radii unless they say otherwise. `arc` = distance between two steps on that ring.
 
 | Part | Size | Opacity (of the family colour, or `text`) |
 |---|---|---|
 | Ring track | line 1; selected 2 | 0.30; selected 0.70 |
-| Empty step | 0.03 g, at least 1.5 | 0.45; while playing 0.25 |
+| Empty step | 0.03 g, at least 1.5 | 0.25; while playing 0.15 |
 | Polygon | line 0.03 g, at least 1.5, round joins | line 0.90, fill 0.12 |
-| Hit, shape ring | 0.15 g, at most 0.3 arc | 0.35 + 0.65 v |
-| Hit, dots ring | 0.10 g, at most 0.3 arc | 0.35 + 0.65 v |
+| Hit, shape ring | 0.15 g, at most 0.3 arc, never under 3 pt | 0.35 + 0.65 v, never under 0.45 |
+| Hit, dots ring | 0.10 g, same limits | same |
 | Hit glow | 2.4 × the dot, radial fade to 0 | 0.45 × the dot's opacity |
-| Bezel | starts 0.06 g + 3 outside R, line 1 | |
-| – beat tick / other tick | length 0.14 g / 0.07 g | `text` 0.60 / 0.30 |
-| Playhead line | centre to bezel, width 0.02 g, at least 1.5 | `text` 0.50 |
-| Comet head | 0.025 R, glow 0.10 R | `text` 1.0, glow 0.70 → 0 |
+| Bezel | starts 1.09 R from the centre, line 1 | |
+| – beat tick / other tick | length 0.05 R / 0.025 R | `text` 0.60 / 0.30 |
+| Playhead line | centre to comet head, width 0.02 g, at least 1.5 | `text` 0.50 |
+| Comet head | 0.035 R, centred 1.09 R from the centre; glow 0.11 R | `text` 1.0, glow 0.70 → 0 |
 | Comet tail | 36° of arc behind the head, width 0.05 g, at least 2 | `text` 0.70 → 0 |
 | Centre glow | 0.28 R, coral, radial fade to 0 | 0.25; on a kick 0.50 |
 | Muted ring | | everything × 0.35 |
 
 - Draw order: background, centre glow, bezel, then per ring from the outside in (track, empty steps, polygon, hits),
   ripples, playhead.
-- Everything but the comet's glow fits the 24 pt inset. The glow needs a canvas that reaches 0.10 R beyond the layout.
+- **Inset:** pass `CircleLayout` an `outerInset` of 1/6 of half the view's shorter side, so that R = 5/6 of that half. Beyond R
+  reach the comet with its glow (0.20 R), the beat ticks (0.14 R), a kick's glow (0.09 R) and its ripple (0.04 R + 18 pt); all fit.
+  They don't in the default 24 pt: at full width on an iPad the screen's edge cuts the comet off.
 - Glows are radial gradients, not blurs: a blur per dot is too slow at 8 rings × 32 steps.
-- Thumbnails (52 pt): tracks, polygons and dots only, dots at least 2. No ticks, glows or fill.
-- A hit under about velocity 0.5 falls below 3:1 (coral at v 0.4: 2.6). Its size, several times an empty step's, shows
-  that it is a hit.
+- Thumbnails (52 pt, inset 4; larger on a box card): tracks, polygons with the 0.12 fill (line 0.05 R) and dots of 0.075 R, at
+  most 0.35 of the gap or the arc, at least 0.75. Flat halo of twice the dot at 0.18. No ticks, empty steps, centre glow or playhead.
+- The limits keep the quietest hit larger and brighter than an empty step, even with 8 rings of 32 steps and the inspector
+  open. Below about velocity 0.5 a hit falls under 3:1 (coral at v 0.4: 2.6); it gets no rim (question 18c).
 
 ## Motion
 
@@ -114,27 +117,30 @@ Sizes are radii unless they say otherwise. `arc` = distance between two steps on
 | Press | opacity 0.7 within 100 ms | same |
 | Selection, box change | 150 ms ease out; tint fades 250 ms | instant |
 
-The spec says that *all* motion stops under Reduce Motion; the plan (Task 17) keeps the playhead moving without its tail.
-This table follows the plan, because without a moving playhead the screen no longer shows where the loop is.
-
 Flares, ripples and the glow are computed from the play position, never stored animations.
 
 ## Sizes at 32 steps
 
-Distance between steps on the ring, in points, with the radii of the plan's Task 16 (inset 24, inner ring at 0.28 R).
-iPad 11-inch portrait is 820 × 1180, sidebar closed.
+Distance between steps along the ring, in points, sidebar closed unless noted, with the inset of 1/6. "Rim" is the depth of the
+rim-tap area at 3 and 9 o'clock (above and below in landscape); it begins 22 pt outside R. The last column is for
+comparison: R and the outermost distance with the default inset of 24, where the rim is only 2 pt deep.
 
-| | R | Outermost | 4 rings: 2nd, 3rd, 4th | 8 rings: gap, innermost |
-|---|---|---|---|---|
-| Rings inspector closed | 386 | 76 | 58, 39, 21 | 40, 21 |
-| Rings inspector open (280) | 246 | 48 | 37, 25, 14 | 25, 14 |
-| iPad mini (744), inspector closed | 348 | 68 | 52, 36, 19 | 36, 19 |
+| | R | Outermost | 4 rings: 2nd, 3rd, 4th | 8 rings: gap, innermost | Rim | Inset 24 |
+|---|---|---|---|---|---|---|
+| 11-inch portrait (820), rings inspector closed | 342 | 67 | 51, 35, 19 | 35, 19 | 46 | 386: 76 |
+| 11-inch portrait, inspector open (280) | 225 | 44 | 34, 23, 12 | 23, 12 | 23 | 246: 48 |
+| iPad mini portrait (744), inspector closed | 310 | 61 | 46, 32, 17 | 32, 17 | 40 | 348: 68 |
+| iPad mini portrait, inspector open | 193 | 38 | 29, 20, 11 | 20, 11 | 17 | 208: 41 |
+| 11-inch landscape, sidebar and inspector open | 183 | 36 | 27, 19, 10 | 19, 10 | 15 | 196: 38 |
+| iPhone portrait (390) | 162 | 32 | 24, 17, 9 | 17, 9 | 10 | 171: 34 |
 
-- 44 pt needs a ring radius of 224 or more at 32 steps, 112 at 16.
-- Advice for Task 17: start with the inspector closed in portrait (today it starts open), so that the circle takes the full
-  width. The height should allow it: an estimated 800 pt remain after toolbar, title, box strip and transport.
-- Inner rings can't reach 44 pt at 32 steps. Until the owner picks a way (see Ideas), the selected ring wins a tap between
-  two rings, and VoiceOver's adjustable step cursor reaches every step.
+- Landscape rests on an estimate: 380 pt of the 820 pt height for toolbar, title, box strip and transport. Measure it in Task 17.
+- 44 pt needs a ring radius of 224 at 32 steps, 112 at 16.
+- A tap outside the outermost ring toggles the nearest step *by angle* on the selected ring. Every ring then has the outermost ring's
+  distance or a little more: over 44 pt in portrait with the inspector closed, less in the last three rows.
+- Below a radius of 224 a tap can therefore still land on the neighbouring step. The precise route is the step cursor
+  (previous, next, toggle) for the selected ring. It has to work without VoiceOver too, so it needs visible buttons.
+- In portrait the inspector starts closed, so that the circle takes the full width.
 
 ## Navigation
 
@@ -145,15 +151,17 @@ iPad 11-inch portrait is 820 × 1180, sidebar closed.
 
 ## Ideas for the owner
 
-Nothing here is done; each needs a yes.
+Asked as question 18 in `docs/QUESTIONS.md`. A default is chosen for each; the owner may change it.
 
-1. **Tap the rim:** tapping outside the outermost ring toggles that step on the *selected* ring. Every step of every ring then
-   has a 76 pt target, without changing the look.
-2. **Ring spacing:** with 2–3 rings, the plan's even spacing puts the hats far inside (0.28 R). The mock-up has them at
-   0.5 R. Limiting the gap to 0.24 R would match it and enlarge the targets.
-3. **Soft hits:** a thin full-strength rim around quiet hits would keep them readable on every tint.
-4. **Title in capitals,** as in the videos ("AMEN BREAK")? The mock-ups write "Amen break", which is what we follow.
-5. **Clap and cowbell** for red-green colour-blind viewers: a darker lilac would separate them. Only worth it if someone needs it.
+| | Idea | Default |
+|---|---|---|
+| 18a | Tap just outside the circle to toggle a step on the selected ring | yes |
+| 18b | Ring gap at most 0.24 R, as in the mock-up | yes |
+| 18c | A thin full-strength rim around quiet hits | no |
+| 18d | Titles in capitals, as in the videos | no, "Amen break" |
+| 18e | The playhead keeps moving under Reduce Motion | yes, without its tail |
+
+Not asked: a darker lilac would separate cowbell and clap for red-green colour-blind viewers. Only worth it if someone needs it.
 
 ## What the design skills said
 
