@@ -9,22 +9,30 @@ Last updated: 18 December 2026
 
 | # | Question | Blocking progress? | Needed by |
 |---|---|---|---|
-| 14 | Trust the app on the iPad | **Yes, for running on the iPad.** Not for building | Task 13 |
+| 14 | Trust the app on the iPad, then try the sound | **Yes, for finishing Session 2.** Not for building | Now |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
 | 17 | Cut the silence at the start of imported samples? | No | Session 3b |
 | 12 | GarageBand or Logic? | No | Task 21a |
 | 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
 
-### 14. Trust the app on the iPad
-**Blocking progress?** Yes, for running on the iPad (Task 13). Building carries on.
+### 14. Trust the app on the iPad, then try the sound
+**Blocking progress?** Yes, for finishing Session 2. Building the next parts carries on.
 
-Rythmicle is installed on your iPad, but iPadOS won't open it until you trust it. Only you can do this:
+The version with sound is installed. First, trust it:
 
 1. On the iPad: Settings → General → VPN & Device Management → your Apple ID → Trust. It needs internet.
-2. Open Rythmicle. For now it only shows placeholder text.
-3. So the iPad doesn't disconnect while we're testing: Settings → Display & Brightness → Auto-Lock → Never.
+2. So the iPad doesn't disconnect while we're testing: Settings → Display & Brightness → Auto-Lock → Never.
 
-**Your answer:**
+Then open Rythmicle and check these. Write "ok", or what you heard:
+
+| Try this | What should happen | Your result |
+|---|---|---|
+| Tap "Play Rock preset" | One bar of clicks, then a steady beat. No crackle, loud enough, loud hits sound clean | |
+| Lock the screen while it plays | It keeps playing | |
+| Start music in another app | Rythmicle stops | |
+| Connect Bluetooth headphones while it plays | It carries on in the headphones, from the start of the bar | |
+| Switch the headphones off | It stops, with no burst from the speaker, until you press play | |
+| Use Siri while it plays | It stops, then may carry on afterwards | |
 
 ### 16. How do the drum sounds and presets sound?
 **Blocking progress?** No.
