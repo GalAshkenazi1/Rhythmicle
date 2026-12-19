@@ -97,6 +97,8 @@ Sizes are radii unless they say otherwise. `arc` = distance between two steps on
 | Step cursor | upright square frame round the step, half its side = a hit's radius on that ring + 5; line 1.5, corners 3 | `text` 1.0, on a line of 4 in `ground` 0.80 |
 | Muted ring | | everything × 0.35, but not the step cursor |
 
+- Hits are drawn where they sound, with their swing and micro-timing, so the playhead, the flare and the sound meet. Empty steps
+  stay on the even grid.
 - Draw order: background, centre glow, bezel, then per ring from the outside in (track, empty steps, polygon, hits),
   ripples, step cursor, playhead.
 - The step cursor is the only square on the circle, so its form alone tells it from hits, ripples, the comet and the track. It
@@ -128,21 +130,24 @@ Distance between steps along the ring, in points, sidebar closed unless noted, w
 depth of the rim-tap area at 3 and 9 o'clock (above and below in landscape); it begins 22 pt outside R.
 
 | | R | Outermost | 4 rings: 2nd, 3rd, 4th | 8 rings: gap, innermost | Rim |
-|---|---|---|---|---|---|---|
-| 11-inch portrait (820), rings inspector closed | 342 | 67 | 51, 35, 19 | 35, 19 | 46 |
-| 11-inch portrait, inspector open (280) | 225 | 44 | 34, 23, 12 | 23, 12 | 23 |
+|---|---|---|---|---|---|
+| 13-inch portrait (1032), inspector closed | 430 | 84 | 64, 44, 24 | 44, 24 | 64 |
+| 13-inch portrait, inspector open | 305 | 60 | 46, 31, 17 | 31, 17 | 39 |
+| 13-inch landscape, sidebar and inspector open | 291 | 57 | 43, 30, 16 | 30, 16 | 36 |
+| 11-inch portrait (820), inspector closed | 342 | 67 | 51, 35, 19 | 35, 19 | 46 |
+| 11-inch portrait, inspector open | 217 | 43 | 32, 22, 12 | 22, 12 | 21 |
+| 11-inch landscape, sidebar and inspector open | 203 | 40 | 30, 21, 11 | 21, 11 | 19 |
 | iPad mini portrait (744), inspector closed | 310 | 61 | 46, 32, 17 | 32, 17 | 40 |
-| iPad mini portrait, inspector open | 193 | 38 | 29, 20, 11 | 20, 11 | 17 |
-| 11-inch landscape, sidebar and inspector open | 183 | 36 | 27, 19, 10 | 19, 10 | 15 |
-| iPhone portrait (390) | 162 | 32 | 24, 17, 9 | 17, 9 | 10 |
+| iPad mini portrait, inspector open | 185 | 36 | 28, 19, 10 | 19, 10 | 15 |
+| iPad mini landscape, sidebar and inspector open | 171 | 34 | 26, 17, 9 | 18, 9 | 12 |
+| iPhone portrait (390), estimated | 162 | 32 | 24, 17, 9 | 17, 9 | 10 |
 
-- The heights rest on an estimate: 380 pt for toolbar, title, box strip and transport. It sets the landscape row, and in 11-inch
-  portrait it leaves 800 pt, just under the width, so R there may be 333. Measure it in Task 17.
-- The estimate has no room for the step cursor's 44 pt buttons. A row of their own (52 pt) would cut R to about 162 in landscape and
-  312 in portrait. Suggestion: put the three at the trailing end of the box strip, which scrolls and is taller than 44 pt already.
+- Measured in Task 17 (11-inch landscape worked out from the other two). Toolbar, title, box strip and transport take 334 pt, which
+  decides R in landscape; in portrait the width does. The inspector is 300 wide, because "Closed hat" does not fit in 280.
+- The step buttons are at the trailing end of the box strip, so they cost no height.
 - 44 pt needs a ring radius of 224 at 32 steps, 112 at 16.
 - A tap outside the outermost ring toggles the nearest step *by angle* on the selected ring. Every ring then has the outermost ring's
-  distance or a little more: over 44 pt in portrait with the inspector closed, less in the last three rows.
+  distance or a little more: over 44 pt in portrait with the inspector closed, less wherever R is under 224.
 - Below a radius of 224 a tap can therefore still land on the neighbouring step. The precise route is the step cursor
   (previous, next, toggle) for the selected ring. It has to work without VoiceOver too, so it needs visible buttons.
 - In portrait the inspector starts closed, so that the circle takes the full width.

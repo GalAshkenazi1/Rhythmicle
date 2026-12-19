@@ -1180,16 +1180,16 @@ No code. Done when every verification command prints what's listed.
   Numerals use `.numeralStyle(size:)`. It also shows `engine.problem`, with play as the way to try again, and "Getting
   ready" while `isPlaying` but the position is not playing yet.
   Delete the Task 13 debug player and rewrite `testRockPresetPlaysAndStops` for the real play button.
-- [ ] **Step 1: Write the failing tests:** `AppModelTests.editTogglesAndReachesEngine` (inject a fake engine protocol
+- [x] **Step 1: Write the failing tests:** `AppModelTests.editTogglesAndReachesEngine` (inject a fake engine protocol
   `EngineControlling` — extract it from `EngineController` in this task — and assert `apply(song:)` called with the
   toggled hit); `AppModelTests.tapBoxWhileStoppedSelects`; `AppModelTests.loadStopsPlayback`; `AppModelTests.playStartsTheBoxOnScreen` (play, tap B, stop, show A, play → A is selected; in Chain mode nothing is selected); `LatencyModelTests.latenciesAddUp`; `UITest testCircleTogglesHit` (launch with argument `-uitest-blank-song`, tap the centre-top of the
   canvas, assert the accessibility value of ring "Kick" contains "hits on 1").
-- [ ] **Step 2: Run** → FAIL. **Step 3:** before building views, invoke `mobile-app-ui-design` for this screen with
+- [x] **Step 2: Run** → FAIL. **Step 3:** before building views, invoke `mobile-app-ui-design` for this screen with
   the mock-up; then implement. **Step 4: Run** → PASS.
-- [ ] **Step 5: Screenshot** with XcodeBuildMCP on the smallest and largest iPad simulators, portrait and landscape; compare with the
+- [x] **Step 5: Screenshot** with XcodeBuildMCP on the smallest and largest iPad simulators, portrait and landscape; compare with the
   mock-up; run the `ui-ux-pro-max` checklist; fix findings.
 - [ ] **Step 6: Device check:** at 32 steps, every step can be hit with a finger; playhead looks in time with the sound.
-- [ ] **Step 7: Commit** `"Circle editor screen"`.
+- [x] **Step 7: Commit** `"Circle editor screen"`.
 
 ### Task 18: Boxes screen (boxes, chain, live queue, tempo trainer, count-in)
 
