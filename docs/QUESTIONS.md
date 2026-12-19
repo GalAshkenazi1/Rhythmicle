@@ -9,24 +9,27 @@ Last updated: 19 December 2026
 
 | # | Question | Blocking progress? | Needed by |
 |---|---|---|---|
-| 14 | Trust the app on the iPad, then try the sound | **Yes, for finishing Session 2.** Not for building | Now |
+| 14 | Trust the app on the iPad, then try the sound and the circle | **Yes, for finishing Sessions 2 and 3a.** Not for building | Now |
+| 20 | Where should swung hits sit on the circle? | No | Any time |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
 | 17 | Cut the silence at the start of imported samples? | No | Session 3b |
 | 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
 
-### 14. Trust the app on the iPad, then try the sound
-**Blocking progress?** Yes, for finishing Session 2. Building the next parts carries on.
+### 14. Trust the app on the iPad, then try the sound and the circle
+**Blocking progress?** Yes, for finishing Sessions 2 and 3a. Building the next parts carries on.
 
-The version with sound is installed. First, trust it:
+The version with sound and the circle screen is installed. It opens with the Rock beat. Changes aren't saved yet. First, trust it:
 
 1. On the iPad: Settings → General → VPN & Device Management → your Apple ID → Trust. It needs internet.
 2. So the iPad doesn't disconnect while we're testing: Settings → Display & Brightness → Auto-Lock → Never.
 
-Then open Rythmicle and check these. Write "ok", or what you heard.
+Then open Rythmicle and check these. Write "ok", or what you heard or saw.
+
+**The sound**
 
 | Try this | What should happen | Your result |
 |---|---|---|
-| Tap "Play Rock preset" | One bar of clicks, then a steady beat. No crackle, loud enough, loud hits sound clean | |
+| Press play | One bar of clicks, then a steady beat. No crackle, loud enough, loud hits sound clean | |
 | Lock the screen while it plays | It keeps playing | |
 | Start music in another app | Rythmicle stops | |
 | Connect Bluetooth headphones while it plays | A short pause, then it carries on in the headphones from the start of the bar | |
@@ -34,7 +37,30 @@ Then open Rythmicle and check these. Write "ok", or what you heard.
 | Switch the headphones off | It stops, with no burst from the speaker, until you press play | |
 | Use Siri while it plays | It stops, then may carry on afterwards | |
 | Press stop, wait 10 seconds, press play. Once on the speaker, once on Bluetooth | It starts straight away | |
-| Play music in another app, start the Rock preset, press stop and wait 10 seconds | The music stops for Rythmicle, then may carry on by itself | |
+| Play music in another app, press play in Rythmicle, press stop and wait 10 seconds | The music stops for Rythmicle, then may carry on by itself | |
+
+**The circle**
+
+| Try this | What should happen | Your result |
+|---|---|---|
+| Watch the playhead while it plays, on the speaker, then on Bluetooth | It passes each hit exactly when you hear it, and moves smoothly | |
+| Tap steps on and off while it plays | Each change is heard the next time around | |
+| In the rings panel (top right button), set the hi-hat to 32 steps, then tap some steps | You hit the step you meant. If not, try just outside the circle, or the step buttons at the bottom right | |
+| Turn on Velocity, then drag up and down on a hit | It gets louder and softer, at a comfortable speed | |
+| Drag left and right on the BPM | The tempo changes at a comfortable speed | |
+| Hold the iPad upright, open the rings panel, close the app completely and open it again | The panel may slide in, but it's never empty | |
+
+### 20. Where should swung hits sit on the circle?
+**Blocking progress?** No.
+
+With swing on (under Feel), every second hit sounds a little late. On the circle it could sit:
+
+- **a) Where you hear it (default).** The playhead meets each dot exactly when it sounds, so the spacing looks uneven.
+- **b) On its step.** The spacing looks even, but the sound comes just after the playhead passes the dot.
+
+To see it, open Feel and move the swing up.
+
+**Your answer:**
 
 ### 16. How do the drum sounds and presets sound?
 **Blocking progress?** No.
