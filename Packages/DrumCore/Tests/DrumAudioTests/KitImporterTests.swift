@@ -138,13 +138,23 @@ func roleTable(name: String, role: VoiceRole?) {
     ("OP-1 Hats/Hat 1", .closedHat), ("OP-Z Hats/Hat 1", .closedHat), ("OP1 Hats/Hat 1", .closedHat),
     ("HAT_OP_2", .openHat), ("HAT_OP_1", .openHat), ("HAT_OP_10", .openHat), ("OP-1 Hat 2", .closedHat),
     ("OP-Z_Hat_2", .closedHat), ("Hat OP-Z", .closedHat),
-    ("HAT_3_OP_1", .openHat), ("HAT_OP1", .openHat), ("Hats (OP-1)/Hat 2", .closedHat), ("HAT_OP-10", .openHat),
+    ("HAT_3_OP_1", .openHat), ("HAT_OP1", .openHat), ("HAT_OP-10", .openHat),
     // A folder of several drums says nothing by itself.
     ("Kicks & Snares/01", nil), ("Kicks & Snares/Snare 1", .snare), ("Kicks & Snares/Snares/01", .snare),
     ("Kicks/Kicks & Snares/01", .kick), ("Hats, Cymbals/01", nil), ("Rides, Cymbals/01", nil), ("Snare Claps/01", nil),
     ("Kicks & Hats/CH 1", .closedHat), ("Open Hats & Claps/Hat 1", .openHat), ("Rim Shots/01", .rim),
     ("Low Toms/01", .tomLow), ("Bass Drum/01", .kick), ("Ride Cymbals/01", .ride), ("Ride Bell/01", .ride),
     ("Crash Cymbals/01", .crash), ("Side Stick/01", .rim), ("Kick Drums/01", .kick),
+    ("Rim Click/01", .rim), ("Rimclicks/01", .rim), ("Snare Rims/01", .rim), ("Hi-Hat Cymbals/01", .closedHat),
+    ("Snares, Rims/01", nil), ("Rims & Clicks/01", nil), ("SNARE_RIM_1", .snare),
+    // The "hi" of a hi-hat is not a high tom.
+    ("Hi-Hats & Toms/Tom 1", .tomMid), ("Toms & Hi Hats/Tom 2", .tomMid), ("HiHats & Toms/Tom 1", .tomMid),
+    ("High Hats & Toms/Tom 1", .tomMid), ("Kick Snare Hi-Hat Tom/Tom 3", .tomMid), ("Toms/Hi-Hats/Tom 1", .tomMid),
+    ("Hi-Hats & Toms/Tom High 1", .tomHigh), ("Hi-Hats & Toms/Tom Low 1", .tomLow),
+    ("Hi Toms & Hi Hats/Tom 1", .tomHigh),
+    // After the hat, "op" is open, unless the machine's name is in brackets.
+    ("HH-OP-1", .openHat), ("Hat-Op-1", .openHat), ("Hats (OP-1)/Hat 2", .closedHat), ("Hat 2 [OP1]", .closedHat),
+    ("Vocals/Oh 1", nil), ("Vocal/Oh 1", nil), ("Vox/Oh 1", nil), ("Vocals/Female/Oh 1", nil),
     // In a folder of hats or toms, any word for the kind counts.
     ("Hats/Open (Dry)/Hat 1", .openHat), ("Hats/Open Long/01", .openHat), ("Hats/Acme Open/01", .openHat),
     ("Open Long/Hat 1", .closedHat),
@@ -199,6 +209,29 @@ func rolesInFolders(path: String, role: VoiceRole?) throws {
     let folder = f.source.appendingPathComponent("Open Hats")
     let report = try KitImporter.importKit(from: folder, name: "K", into: f.kits, sampleRate: 48_000)
     #expect(report.matched == [.openHat: "Hat 1.wav"])
+}
+
+@Test(arguments: [
+    ("Hi-Hats & Toms", "Tom 1", .tomMid), ("Hi-Hats & Toms", "Tom High 1", .tomHigh),
+    ("Hi-Hats & Toms", "Tom Low 1", .tomLow), ("Toms & Hi Hats", "Tom 2", .tomMid), ("HiHats & Toms", "Tom 1", .tomMid),
+    ("High Hats & Toms", "Tom 1", .tomMid), ("Kick Snare Hi-Hat Tom", "Tom 3", .tomMid),
+] as [(String, String, VoiceRole)])
+func theHiHatsInTheChosenFoldersNameAreNotHighToms(chosen: String, file: String, role: VoiceRole) throws {
+    let f = try Folders()
+    try f.audio("\(chosen)/\(file).wav")
+    let folder = f.source.appendingPathComponent(chosen)
+    let report = try KitImporter.importKit(from: folder, name: "K", into: f.kits, sampleRate: 48_000)
+    #expect(report.matched == [role: "\(file).wav"])
+}
+
+@Test func shortNamesComeAfterFolders() throws {
+    let f = try Folders()
+    try f.audio("808/OH 1.wav")
+    try f.audio("Open Hats/Thing.wav")
+    try f.audio("808/CY 1.wav")
+    let report = try f.run()
+    #expect(report.matched == [.openHat: "Open Hats/Thing.wav", .crash: "808/CY 1.wav"])
+    #expect(report.unmatched == ["808/OH 1.wav"])
 }
 
 @Test func filesFromLoopFoldersAreTheLastChoice() throws {

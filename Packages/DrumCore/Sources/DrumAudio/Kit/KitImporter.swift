@@ -101,7 +101,7 @@ extension KitImporter {
     public static func role(forFilename name: String) -> VoiceRole? {
         guard isSoundFile(name) else { return nil }
         let words = words(in: (name as NSString).deletingPathExtension)
-        return isLoop(words) ? nil : role(filename: words, folders: [])
+        return isLoop(words) ? nil : match(filename: words, folders: [])?.role
     }
 
     private static func isSoundFile(_ name: String) -> Bool {
@@ -148,6 +148,15 @@ extension KitImporter {
         rules.filter { !$0.words.isDisjoint(with: words) }.map(\.drum)
     }
 
+    /// The drum a folder is about, if it is only one.
+    private static func onlyDrum(inFolder words: Set<String>) -> Drum? {
+        let drums = drums(in: words.contains(snareRim) ? words.subtracting(["snare"]) : words)
+        return drums.count == 1 ? drums[0] : nil
+    }
+
+    /// Stands for "snare" directly before "rim": the rim of the snare drum, not two drums.
+    private static let snareRim = "snarerim"
+
     private static let shortNames: [String: VoiceRole] = [
         "oh": .openHat, "hho": .openHat, "ch": .closedHat, "hhc": .closedHat,
         "lt": .tomLow, "mt": .tomMid, "ht": .tomHigh, "cy": .crash,
@@ -166,13 +175,19 @@ extension KitImporter {
     }
 
     /// The nearest name that has a drum in it decides, the filename first, then the folders from the inside out. A
-    /// folder with several drums ("Kicks & Snares") does not. Only if nothing decides does a short name count. Which
-    /// hat or tom it is may be said by any of the names; again the nearest wins.
-    private static func role(filename: Set<String>, folders: [Set<String>]) -> VoiceRole? {
-        let folderDrums = folders.map(drums)
-        guard let drum = drums(in: filename).first ?? folderDrums.first(where: { $0.count == 1 })?.first else {
-            return shortRole(in: filename)
+    /// folder with several drums ("Kicks & Snares") does not. Only if nothing decides does a short name count,
+    /// though not among vocals, where "oh" is sung.
+    private static func match(filename: Set<String>, folders: [Set<String>]) -> (role: VoiceRole, by: Preference)? {
+        let ownDrum = drums(in: filename).first
+        guard let drum = ownDrum ?? folders.lazy.compactMap(onlyDrum).first else {
+            let isVocal = folders.contains { !$0.isDisjoint(with: ["vocal", "vocals", "vox"]) }
+            return isVocal ? nil : shortRole(in: filename).map { ($0, .shortName) }
         }
+        return (role(of: drum, filename: filename, folders: folders), ownDrum == nil ? .folderName : .ownName)
+    }
+
+    /// Which hat or tom it is. Any of the names may say it; again the nearest wins.
+    private static func role(of drum: Drum, filename: Set<String>, folders: [Set<String>]) -> VoiceRole {
         let fallback: VoiceRole
         switch drum {
         case .role(let role): return role
@@ -189,12 +204,12 @@ extension KitImporter {
         // A folder counts if it, or one around it, is about this drum ("Open Hats", "Hats/Open Long"), or if it says
         // nothing else ("Open"), unlike "Open Air Kit". One with several kinds ("Open and Closed Hats") does not tell
         // them apart.
+        let folderDrums = folders.map(drums)
         let allKinds = kinds.reduce(into: Set<String>()) { $0.formUnion($1.words) }
         for (i, words) in folders.enumerated() {
             let found = kindsNamed(in: words)
-            if found.count == 1, words.isSubset(of: allKinds) || folderDrums[i...].contains(where: { $0.contains(drum) }) {
-                return found[0]
-            }
+            let isAboutThisDrum = folderDrums[i...].contains { $0.contains(drum) }
+            if found.count == 1, isAboutThisDrum || words.isSubset(of: allKinds) { return found[0] }
         }
         return fallback
     }
@@ -207,7 +222,8 @@ extension KitImporter {
         // "Rides, Cymbals" are two things, unlike "Ride Cymbals".
         let name = name.replacingOccurrences(of: "&", with: " and ")
             .replacingOccurrences(of: "[,+]", with: " plus ", options: .regularExpression)
-            .replacingOccurrences(of: #"\bop-[1z]\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"[(\[]op.?[1z][)\]]"#, with: " ",
+                                  options: [.regularExpression, .caseInsensitive])
         for chunk in chunks(of: name) {
             // Names that only sound like loops.
             if ["loopmasters", "loopcloud", "breakbeat", "breakbeats"].contains(chunk.lowercased()) {
@@ -226,13 +242,18 @@ extension KitImporter {
         for (i, word) in list.enumerated() {
             let next = i + 1 < list.count ? list[i + 1] : "", before = list[..<i].suffix(2)
             switch word {
-            case "lo", "low", "hi", "high": if next == "fi" { continue }
-            // The instruments OP-1 and OP-Z without their hyphen. After a hat, though, as in "HAT_OP_1", it is more
+            case "lo", "low": if next == "fi" { continue }
+            case "hi", "high": if next == "fi" || next == "hat" { continue }
+            // The instruments OP-1 and OP-Z, above in brackets. After a hat, though, as in "HAT_OP_1", it is more
             // likely the first open one.
             case "op":
                 let followsHat = !Set(list[..<i]).isDisjoint(with: ["hat", "hh", "hihat"])
                 if next == "z" || (next == "1" && !followsHat) { continue }
-            case "cymbal", "bell": if before.last == "ride" { continue }
+            // Two words for one drum.
+            case "cymbal": if ["ride", "hat", "hihat"].contains(before.last) { continue }
+            case "bell": if before.last == "ride" { continue }
+            case "click": if before.last == "rim" { continue }
+            case "rim": if before.last == "snare" { words.insert(snareRim) }
             case "drum": if before.last == "linn" { continue }
             // In "drum and bass drums" it is the style of music.
             case "bass":
@@ -285,7 +306,7 @@ extension KitImporter {
 extension KitImporter {
     /// Which of several files for one role to try first.
     private enum Preference: CaseIterable {
-        case ownName, folderName, loopFolder
+        case ownName, folderName, shortName, loopFolder
     }
 
     private struct SoundFile {
@@ -336,12 +357,12 @@ extension KitImporter {
     private static func soundFile(_ url: URL, path: ArraySlice<String>, in folder: URL) -> SoundFile {
         let filename = words(in: (url.lastPathComponent as NSString).deletingPathExtension)
         let subfolders = path.dropLast().reversed().map(words)
-        let namesDrum = !drums(in: filename).isEmpty, isInLoopFolder = subfolders.contains(where: isLoop)
-        let isLoop = isLoop(filename) || (isInLoopFolder && !namesDrum)
-        return SoundFile(
-            url: url, path: path.joined(separator: "/"),
-            role: isLoop ? nil : role(filename: filename, folders: subfolders + [words(in: folder.lastPathComponent)]),
-            preference: isInLoopFolder ? .loopFolder : namesDrum ? .ownName : .folderName, isLoop: isLoop)
+        let isInLoopFolder = subfolders.contains(where: isLoop)
+        let isLoop = isLoop(filename) || (isInLoopFolder && drums(in: filename).isEmpty)
+        let folders = subfolders + [words(in: folder.lastPathComponent)]
+        let match = isLoop ? nil : match(filename: filename, folders: folders)
+        return SoundFile(url: url, path: path.joined(separator: "/"), role: match?.role,
+                         preference: isInLoopFolder ? .loopFolder : match?.by ?? .ownName, isLoop: isLoop)
     }
 }
 
