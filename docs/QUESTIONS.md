@@ -23,17 +23,17 @@ The version with sound is installed. First, trust it:
 1. On the iPad: Settings → General → VPN & Device Management → your Apple ID → Trust. It needs internet.
 2. So the iPad doesn't disconnect while we're testing: Settings → Display & Brightness → Auto-Lock → Never.
 
-Then open Rythmicle and check these. Write "ok", or what you heard. **Leave the two Bluetooth rows for now:** a fix for
-them is being built, and this note goes away once it's on your iPad.
+Then open Rythmicle and check these. Write "ok", or what you heard.
 
 | Try this | What should happen | Your result |
 |---|---|---|
 | Tap "Play Rock preset" | One bar of clicks, then a steady beat. No crackle, loud enough, loud hits sound clean | |
 | Lock the screen while it plays | It keeps playing | |
 | Start music in another app | Rythmicle stops | |
-| Connect Bluetooth headphones while it plays | It carries on in the headphones, from the start of the bar | |
+| Connect Bluetooth headphones while it plays | A short pause, then it carries on in the headphones from the start of the bar | |
 | Switch the headphones off | It stops, with no burst from the speaker, until you press play | |
 | Use Siri while it plays | It stops, then may carry on afterwards | |
+| Press stop, wait 10 seconds, press play | It starts straight away | |
 
 ### 16. How do the drum sounds and presets sound?
 **Blocking progress?** No.
