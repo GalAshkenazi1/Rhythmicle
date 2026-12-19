@@ -36,6 +36,8 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         UIBackgroundModes: [audio]
         UILaunchScreen: {}
+        UIAppFonts: ["Archivo[wdth,wght].ttf"]
+        UIUserInterfaceStyle: Dark # the app has no light look
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown

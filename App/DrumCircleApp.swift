@@ -11,6 +11,10 @@ struct DrumCircleApp: App {
     var body: some Scene {
         WindowGroup {
             PadRoot(engine: engine)
+                .font(Theme.Typography.body())
+                .foregroundStyle(Theme.text)
+                .tint(Theme.text)
+                .preferredColorScheme(.dark)
         }
     }
 }

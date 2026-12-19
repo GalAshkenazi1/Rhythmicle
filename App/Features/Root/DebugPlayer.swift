@@ -12,7 +12,8 @@ struct DebugPlayer: View {
             } label: {
                 Label(engine.isPlaying ? "Stop" : "Play Rock preset",
                       systemImage: engine.isPlaying ? "stop.fill" : "play.fill")
-                    .frame(minHeight: 44)
+                    .frame(minHeight: Theme.hitSize)
+                    .foregroundStyle(Theme.ground)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityLabel(engine.isPlaying ? "Stop" : "Play Rock preset")
@@ -20,6 +21,7 @@ struct DebugPlayer: View {
             TimelineView(.periodic(from: .now, by: 0.05)) { _ in
                 Text(status)
                     .monospacedDigit()
+                    .foregroundStyle(Theme.muted)
                     .accessibilityIdentifier("Playback status")
             }
             if let problem = engine.problem {

@@ -1045,7 +1045,7 @@ No code. Done when every verification command prints what's listed.
   }
   enum Contrast { static func ratio(_ a: UInt32, _ b: UInt32) -> Double }   // WCAG 2.x relative luminance
   ```
-- [ ] **Step 1: Run the design skills, in this order, and save the outcome to `docs/design/visual-system.md`:**
+- [x] **Step 1: Run the design skills, in this order, and save the outcome to `docs/design/visual-system.md`:**
   1. `frontend-design` — give it spec §1, §8 (including the circle drawing rules), the mock-ups in `docs/design/mockups/`
      and the reference screenshots in `docs/design/reference/`; ask for a token system only (colours with roles,
      type scale for iPad, Mac and iPhone, spacing, corner radii, glow/stroke rules for rings, motion rules) and a list of
@@ -1055,13 +1055,13 @@ No code. Done when every verification command prints what's listed.
      the sidebar closed.
   3. `ui-ux-pro-max` — run its accessibility/contrast and SwiftUI guidance against the tokens; record fixes.
   Keep the spec's hex values unless a skill finds a contrast failure; record every change with its reason.
-- [ ] **Step 2: Write the failing tests:** `everyRoleHasAColour`, `textContrastOnGroundAndPanel` (`text` and `muted`
+- [x] **Step 2: Write the failing tests:** `everyRoleHasAColour`, `textContrastOnGroundAndPanel` (`text` and `muted`
   ≥ 4.5 on `ground` and `panel`), `familyColoursVisibleOnGround` (each family colour ≥ 3:1 on `ground`),
   `kickSnareHatDifferInLightness` (coral, yellow, cyan differ pairwise in relative luminance by ≥ 0.05),
   `contrastOfBlackOnWhiteIs21`.
-- [ ] **Step 3: Run** `./scripts/test-app.sh` → FAIL. **Step 4: Implement** Theme/Contrast; download Archivo
+- [x] **Step 3: Run** `./scripts/test-app.sh` → FAIL. **Step 4: Implement** Theme/Contrast; download Archivo
   (Google Fonts, SIL OFL) into `App/Design/Fonts/`. **Step 5: Run** → PASS.
-- [ ] **Step 6: Commit** `"Visual system and theme"`.
+- [x] **Step 6: Commit** `"Visual system and theme"`.
 
 ### Task 16: Circle geometry and hit-testing
 

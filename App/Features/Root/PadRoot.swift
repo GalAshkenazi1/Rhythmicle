@@ -34,12 +34,18 @@ struct PadRoot: View {
                 Spacer()
             }
             .padding()
+            .background { Theme.ground.ignoresSafeArea() }
             .navigationSplitViewColumnWidth(320)
         } detail: {
             VStack {
                 Text("Circle")
+                    .font(Theme.Typography.title())
                 DebugPlayer(engine: engine)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Temporary: the tint of the Amen break, as in the mock-up, until the circle screen shows the box's own.
+            .background { Theme.background(tint: 0x3A1020).ignoresSafeArea(edges: .vertical) }
+            .background { Theme.ground.ignoresSafeArea() }
             .toolbar {
                 Button("Tap pad", systemImage: "hand.tap") { isTapPadShown = true }
                 Button("Show rings", systemImage: "sidebar.trailing") { showsRings.wrappedValue.toggle() }
@@ -48,9 +54,12 @@ struct PadRoot: View {
         // Around the split view, not inside the detail column: there it takes away the button that opens the sidebar.
         .inspector(isPresented: showsRings) {
             Text("Rings")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { Theme.ground.ignoresSafeArea() }
         }
         .sheet(isPresented: $isTapPadShown) {
             Text("Tap pad")
+                .presentationBackground(Theme.ground)
         }
     }
 }
