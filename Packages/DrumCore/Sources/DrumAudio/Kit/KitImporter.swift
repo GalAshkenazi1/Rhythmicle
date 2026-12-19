@@ -113,7 +113,7 @@ extension KitImporter {
     }
 
     /// What one name says: a role, or a drum that comes in several kinds, which other words tell apart.
-    private enum Drum {
+    private enum Drum: Equatable {
         case role(VoiceRole), hat, tom
 
         /// The words for each kind, the strongest first.
@@ -128,23 +128,24 @@ extension KitImporter {
         }
     }
 
-    /// The first rule that fits wins.
-    private static func drum(in words: Set<String>) -> Drum? {
-        func has(_ any: String...) -> Bool { !words.isDisjoint(with: any) }
+    private static let rules: [(words: Set<String>, drum: Drum)] = [
+        (["hat", "hh", "hihat", "chh", "ohh", "phh"], .hat),
+        (["kick", "bd", "kik", "bassdrum"], .role(.kick)),
+        (["snare", "sd", "snr"], .role(.snare)),
+        (["rim", "stick", "rs"], .role(.rim)),
+        (["clap", "cp"], .role(.clap)),
+        (["tom"], .tom),
+        (["ride"], .role(.ride)),
+        (["crash", "crashes", "cymbal", "cym"], .role(.crash)),
+        (["cowbell", "bell", "cb"], .role(.cowbell)),
+        (["clave"], .role(.clave)),
+        (["shaker", "maraca", "shk"], .role(.shaker)),
+        (["click", "metro", "block"], .role(.click)),
+    ]
 
-        if has("hat", "hh", "hihat", "chh", "ohh", "phh") { return .hat }
-        if has("kick", "bd", "kik", "bassdrum") { return .role(.kick) }
-        if has("snare", "sd", "snr") { return .role(.snare) }
-        if has("rim", "stick", "rs") { return .role(.rim) }
-        if has("clap", "cp") { return .role(.clap) }
-        if has("tom") { return .tom }
-        if has("ride") { return .role(.ride) }
-        if has("crash", "crashes", "cymbal", "cym") { return .role(.crash) }
-        if has("cowbell", "bell", "cb") { return .role(.cowbell) }
-        if has("clave") { return .role(.clave) }
-        if has("shaker", "maraca", "shk") { return .role(.shaker) }
-        if has("click", "metro", "block") { return .role(.click) }
-        return nil
+    /// The drums a name has in it. In a filename the first one counts.
+    private static func drums(in words: Set<String>) -> [Drum] {
+        rules.filter { !$0.words.isDisjoint(with: words) }.map(\.drum)
     }
 
     private static let shortNames: [String: VoiceRole] = [
@@ -156,19 +157,22 @@ extension KitImporter {
         "tr", "cr", "dr", "lm", "sp", "rz", "mpc", "dmx", "linn", "roland", "oberheim", "simmons",
     ]
 
-    /// The role of a name such as "OH 1" or "TR-808 LT". Beside any other word these letters can mean something else, as
-    /// in "Room OH" (an overhead microphone) or "Vox Ch 2" (a channel).
+    /// The role of a name such as "OH 1" or "TR-808 LT". Beside any other word these letters can mean something else,
+    /// as in "Room OH" (an overhead microphone) or "Vox Ch 2" (a channel).
     private static func shortRole(in words: Set<String>) -> VoiceRole? {
         let found = words.intersection(shortNames.keys)
         let others = words.subtracting(found).subtracting(drumMachines).subtracting(["hat", "hh", "hihat", "tom"])
         return found.count == 1 && others.isEmpty ? shortNames[found.first!] : nil
     }
 
-    /// The nearest name that has a drum in it decides, the filename first, then the folders from the inside out. Only if
-    /// there is none does a short name count. Which hat or tom it is may be said by any of the names; again the nearest
-    /// wins.
+    /// The nearest name that has a drum in it decides, the filename first, then the folders from the inside out. A
+    /// folder with several drums ("Kicks & Snares") does not. Only if nothing decides does a short name count. Which
+    /// hat or tom it is may be said by any of the names; again the nearest wins.
     private static func role(filename: Set<String>, folders: [Set<String>]) -> VoiceRole? {
-        guard let drum = ([filename] + folders).lazy.compactMap(drum).first else { return shortRole(in: filename) }
+        let folderDrums = folders.map(drums)
+        guard let drum = drums(in: filename).first ?? folderDrums.first(where: { $0.count == 1 })?.first else {
+            return shortRole(in: filename)
+        }
         let fallback: VoiceRole
         switch drum {
         case .role(let role): return role
@@ -180,12 +184,6 @@ extension KitImporter {
             let short = shortRole(in: words)
             return kinds.filter { $0.role == short || !$0.words.isDisjoint(with: words) }.map(\.role)
         }
-        func isAboutThisDrum(_ words: Set<String>) -> Bool {
-            switch (Self.drum(in: words), drum) {
-            case (.hat, .hat), (.tom, .tom): true
-            default: false
-            }
-        }
         if let kind = kindsNamed(in: filename).first { return kind }
 
         // A folder counts if it, or one around it, is about this drum ("Open Hats", "Hats/Open Long"), or if it says
@@ -194,7 +192,7 @@ extension KitImporter {
         let allKinds = kinds.reduce(into: Set<String>()) { $0.formUnion($1.words) }
         for (i, words) in folders.enumerated() {
             let found = kindsNamed(in: words)
-            if found.count == 1, words.isSubset(of: allKinds) || folders[i...].contains(where: isAboutThisDrum) {
+            if found.count == 1, words.isSubset(of: allKinds) || folderDrums[i...].contains(where: { $0.contains(drum) }) {
                 return found[0]
             }
         }
@@ -206,7 +204,11 @@ extension KitImporter {
     /// only look as if they were about a drum.
     private static func words(in name: String) -> Set<String> {
         var list: [String] = []
-        for chunk in chunks(of: name.replacingOccurrences(of: "&", with: " and ")) {
+        // "Rides, Cymbals" are two things, unlike "Ride Cymbals".
+        let name = name.replacingOccurrences(of: "&", with: " and ")
+            .replacingOccurrences(of: "[,+]", with: " plus ", options: .regularExpression)
+            .replacingOccurrences(of: #"\bop-[1z]\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
+        for chunk in chunks(of: name) {
             // Names that only sound like loops.
             if ["loopmasters", "loopcloud", "breakbeat", "breakbeats"].contains(chunk.lowercased()) {
                 list.append(chunk.lowercased())
@@ -225,8 +227,12 @@ extension KitImporter {
             let next = i + 1 < list.count ? list[i + 1] : "", before = list[..<i].suffix(2)
             switch word {
             case "lo", "low", "hi", "high": if next == "fi" { continue }
-            // The instruments OP-1 and OP-Z.
-            case "op": if next == "z" || next.first?.isNumber == true { continue }
+            // The instruments OP-1 and OP-Z without their hyphen. After a hat, though, as in "HAT_OP_1", it is more
+            // likely the first open one.
+            case "op":
+                let followsHat = !Set(list[..<i]).isDisjoint(with: ["hat", "hh", "hihat"])
+                if next == "z" || (next == "1" && !followsHat) { continue }
+            case "cymbal", "bell": if before.last == "ride" { continue }
             case "drum": if before.last == "linn" { continue }
             // In "drum and bass drums" it is the style of music.
             case "bass":
@@ -262,8 +268,8 @@ extension KitImporter {
         "side", "bass", "bell", "wood", "cow", "hat", "low", "mid", "rim", "tom", "hh", "hi", "lo",
     ]
 
-    /// The drum words that make up `word` without anything left over; nil if it has other letters too, or is longer than
-    /// any sensible name. Trying every way to split it would take very long then.
+    /// The drum words that make up `word` without anything left over; nil if it has other letters too, or is longer
+    /// than any sensible name. Trying every way to split it would take very long then.
     private static func drumWords(in word: Substring) -> [String]? {
         guard word.count <= 24 else { return nil }
         if word.isEmpty || word == "s" { return [] }
@@ -330,7 +336,7 @@ extension KitImporter {
     private static func soundFile(_ url: URL, path: ArraySlice<String>, in folder: URL) -> SoundFile {
         let filename = words(in: (url.lastPathComponent as NSString).deletingPathExtension)
         let subfolders = path.dropLast().reversed().map(words)
-        let namesDrum = drum(in: filename) != nil, isInLoopFolder = subfolders.contains(where: isLoop)
+        let namesDrum = !drums(in: filename).isEmpty, isInLoopFolder = subfolders.contains(where: isLoop)
         let isLoop = isLoop(filename) || (isInLoopFolder && !namesDrum)
         return SoundFile(
             url: url, path: path.joined(separator: "/"),

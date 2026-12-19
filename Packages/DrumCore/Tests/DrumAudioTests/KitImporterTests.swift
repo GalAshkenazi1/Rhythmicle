@@ -136,6 +136,15 @@ func roleTable(name: String, role: VoiceRole?) {
     ("LoFi_Tom_High", .tomHigh), ("LoFi_Tom_Mid", .tomMid), ("LoFi_Tom_Low", .tomLow), ("LoFi Toms/Tom 1", .tomMid),
     ("Lo-Fi Toms/Tom 1", .tomMid), ("HiFi Toms/Tom 1", .tomMid), ("Hi-Fi Tom 1", .tomMid),
     ("OP-1 Hats/Hat 1", .closedHat), ("OP-Z Hats/Hat 1", .closedHat), ("OP1 Hats/Hat 1", .closedHat),
+    ("HAT_OP_2", .openHat), ("HAT_OP_1", .openHat), ("HAT_OP_10", .openHat), ("OP-1 Hat 2", .closedHat),
+    ("OP-Z_Hat_2", .closedHat), ("Hat OP-Z", .closedHat),
+    ("HAT_3_OP_1", .openHat), ("HAT_OP1", .openHat), ("Hats (OP-1)/Hat 2", .closedHat), ("HAT_OP-10", .openHat),
+    // A folder of several drums says nothing by itself.
+    ("Kicks & Snares/01", nil), ("Kicks & Snares/Snare 1", .snare), ("Kicks & Snares/Snares/01", .snare),
+    ("Kicks/Kicks & Snares/01", .kick), ("Hats, Cymbals/01", nil), ("Rides, Cymbals/01", nil), ("Snare Claps/01", nil),
+    ("Kicks & Hats/CH 1", .closedHat), ("Open Hats & Claps/Hat 1", .openHat), ("Rim Shots/01", .rim),
+    ("Low Toms/01", .tomLow), ("Bass Drum/01", .kick), ("Ride Cymbals/01", .ride), ("Ride Bell/01", .ride),
+    ("Crash Cymbals/01", .crash), ("Side Stick/01", .rim), ("Kick Drums/01", .kick),
     // In a folder of hats or toms, any word for the kind counts.
     ("Hats/Open (Dry)/Hat 1", .openHat), ("Hats/Open Long/01", .openHat), ("Hats/Acme Open/01", .openHat),
     ("Open Long/Hat 1", .closedHat),
