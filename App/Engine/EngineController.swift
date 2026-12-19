@@ -9,8 +9,7 @@ import Observation
 /// `play` can be called at any time: it starts the engine if need be, and the first beat waits until the kit is ready.
 /// A while after `stop`, once everything has rung out, the engine is switched off again.
 @MainActor @Observable final class EngineController {
-    /// Makes a kit for exactly this sample rate. Runs in the background, and again when the rate changes.
-    typealias KitSource = @Sendable (_ sampleRate: Double) -> ResolvedKit
+    typealias KitSource = KitMaker.Source
 
     private struct OutputChange {
         var deviceChanged = false
@@ -35,11 +34,15 @@ import Observation
     /// How playback has to start as soon as there are an engine and a kit. Until then the bridge is parked.
     @ObservationIgnored private var pendingStart: TransportCommand?
 
-    @ObservationIgnored private let kitMaker = KitMaker()
-    @ObservationIgnored private var kitSource: KitSource
-    /// The latest kit that was finished. Perhaps not from `kitSource` yet.
-    @ObservationIgnored private var kit: ResolvedKit?
-    @ObservationIgnored private var isKitCurrent = false
+    /// The box the next play starts with, if the user has chosen one since the last.
+    @ObservationIgnored private var selectedBoxID: UUID?
+    @ObservationIgnored private let kitMaker: KitMaker
+
+    /// Called with the present bridge when this is set, and with each new one before it plays; `latency` is up to date by
+    /// then. For whoever reads `midiEvents`: those of an old bridge fall silent without a word.
+    @ObservationIgnored var onBridgeChange: ((RenderBridge) -> Void)? {
+        didSet { onBridgeChange?(host.bridge) }
+    }
 
     /// Set while another app or a call has the output.
     @ObservationIgnored private var interruption: (wasPlaying: Bool, outputLost: Bool,
@@ -72,14 +75,15 @@ import Observation
     init(song: Song, kit: @escaping KitSource, monitor: any AudioOutputMonitoring = AudioSessionManager(),
          idleDelay: Duration = .seconds(5)) {
         self.song = song
-        kitSource = kit
+        kitMaker = KitMaker(source: kit)
         self.monitor = monitor
         self.idleDelay = idleDelay
         host = EngineHost(bridge: RenderBridge(sampleRate: 48_000, song: song, kit: Self.noSound(48_000)))
         host.onConfigurationChange = { [weak self] in self?.handle(.outputMayHaveChanged) }
         host.onTick = { [weak self] in self?.tick() }
         monitor.onEvent = { [weak self] in self?.handle($0) }
-        requestKit()
+        kitMaker.onReady = { [weak self] in self?.use($0) }
+        kitMaker.prepare(sampleRate: likelySampleRate)
     }
 
     deinit {
@@ -101,21 +105,34 @@ import Observation
         attempts = 0
         guard (try? makeSureEngineRuns()) != nil else { return }
         isPlaying = true
-        pendingStart = .start
+        // It may have been deleted since.
+        let selected = selectedBoxID.flatMap { song.box($0)?.id }
+        pendingStart = selected.map { .startAt(boxID: $0, countIn: true) } ?? .start
         goLive()
     }
 
     func stop() {
         interruption?.wasPlaying = false
-        // The renderer drops the queue at a stop. A box chosen while nothing was playing is not a queue but where the
-        // next play begins, so then it must not get one.
         if isPlaying { host.bridge.send(.stop) }
         isPlaying = false
         pendingStart = nil
         unusedSince = .now
     }
 
-    func queue(boxID: UUID) { host.bridge.send(.queue(boxID)) }
+    /// While stopped: the box to start with. Leaves the mode alone, and choosing it twice changes nothing. In chain mode
+    /// the next play begins at the box's first chain entry. Ignored while playing.
+    func select(boxID: UUID) {
+        guard !isPlaying, song.box(boxID) != nil else { return }
+        selectedBoxID = boxID
+        host.bridge.send(.select(boxID))
+    }
+
+    /// While playing: the box that takes over at the next bar line. That leaves chain mode, and the same box again cancels
+    /// it. While stopped there is nothing to wait for, so this selects.
+    func queue(boxID: UUID) {
+        guard isPlaying else { return select(boxID: boxID) }
+        host.bridge.send(.queue(boxID))
+    }
 
     func setMode(_ mode: PlayMode) { host.bridge.send(.setMode(mode)) }
 
@@ -127,9 +144,10 @@ import Observation
     }
 
     private func goLive() {
-        guard host.isRunning, kit != nil, let start = pendingStart.take() else { return }
+        guard host.isRunning, kitMaker.kit != nil, let start = pendingStart.take() else { return }
         var commands = [start]
         if case .startAt = start, let queued = host.bridge.position().queuedBoxID { commands.append(.queue(queued)) }
+        selectedBoxID = nil
         host.bridge.unpark()
         host.bridge.send(commands)
     }
@@ -143,27 +161,20 @@ import Observation
 
     /// The kit in use plays on until the new one is ready.
     func apply(kit: @escaping KitSource) {
-        kitSource = kit
-        isKitCurrent = false
-        requestKit()
+        kitMaker.change(to: kit, sampleRate: likelySampleRate)
     }
 
-    private func requestKit() {
-        // Before the first engine the session's rate is a good guess. If it is wrong, `rebuild` asks again.
+    /// Before the first engine the session's rate is a good guess. If it is wrong, `rebuild` asks again.
+    private var likelySampleRate: Double {
         let guess = monitor.output.sampleRate
-        let sampleRate = host.output == nil && guess > 0 ? guess : host.bridge.sampleRate
-        kitMaker.make(kitSource, sampleRate: sampleRate) { [weak self] in self?.use($0) }
+        return host.output == nil && guess > 0 ? guess : host.bridge.sampleRate
     }
 
     private func use(_ kit: ResolvedKit) {
-        self.kit = kit
-        isKitCurrent = true
-        if kit.sampleRate == host.bridge.sampleRate {
-            host.bridge.publish(kit: kit)
-            goLive()
-        } else {
-            assert(host.engine == nil, "A kit source has to keep to the sample rate it is given")
-        }
+        // If not, the next engine will ask for the right one.
+        guard kit.sampleRate == host.bridge.sampleRate else { return }
+        host.bridge.publish(kit: kit)
+        goLive()
     }
 
     private static func noSound(_ sampleRate: Double) -> ResolvedKit {
@@ -205,21 +216,19 @@ import Observation
         let engine = AVAudioEngine()
         let sampleRate = sampleRate(engine)
         guard sampleRate > 0 else { throw EngineError.noOutput }
-        if kit?.sampleRate != sampleRate {
-            kit = nil
-            isKitCurrent = false
-        }
+        kitMaker.prepare(sampleRate: sampleRate)
 
         let position = host.bridge.position()
-        let bridge = RenderBridge(sampleRate: sampleRate, song: song, kit: kit ?? Self.noSound(sampleRate))
+        let bridge = RenderBridge(sampleRate: sampleRate, song: song,
+                                  kit: kitMaker.kit ?? Self.noSound(sampleRate))
         var commands = [TransportCommand.setMode(position.mode)]
-        if let boxID = position.boxID { commands += [.startAt(boxID: boxID, countIn: false), .stop] }
+        if let boxID = position.boxID { commands.append(.select(boxID)) }
         if let queued = position.queuedBoxID { commands.append(.queue(queued)) }
         bridge.park()
         bridge.send(commands)
         try host.open(engine, bridge, output: output, willStart: willStart)
         engineStarted()
-        if !isKitCurrent { requestKit() }
+        onBridgeChange?(bridge)
     }
 
     private func engineStarted() {
@@ -283,6 +292,8 @@ import Observation
         if !isPlaying, host.bridge.isSilent, unusedSince.duration(to: .now) > idleDelay {
             host.goIdle()
             isRunning = false
+            // Should the system take that for a change of output, no harm is done: nothing is playing.
+            monitor.deactivate()
         }
     }
 

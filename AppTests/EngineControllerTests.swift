@@ -16,6 +16,9 @@ import Testing
         /// How many of the next activations fail.
         var failures = 0
         private(set) var activations: [Bool] = []
+        private(set) var isActive = false
+
+        func deactivate() { isActive = false }
 
         func activate(mixWithOthers: Bool) throws {
             activations.append(mixWithOthers)
@@ -23,6 +26,7 @@ import Testing
                 failures -= 1
                 throw NSError(domain: NSOSStatusErrorDomain, code: 561_017_449)
             }
+            isActive = true
         }
     }
 
@@ -308,12 +312,14 @@ import Testing
         let before = engine.engineInUse
         engine.stop()
         let stopped = ContinuousClock.now
+        #expect(monitor.isActive)
         await wait("idle") { !engine.isRunning }
         #expect(stopped.duration(to: .now) > .seconds(1))   // the last kick rang out first
+        #expect(!monitor.isActive)                          // other apps may go on
 
         let restarted = Recorder.now
         engine.play()
-        #expect(engine.isRunning && engine.engineInUse === before)
+        #expect(engine.isRunning && engine.engineInUse === before && monitor.isActive)
         await wait("plays") { engine.currentPosition().isPlaying }
         #expect(engine.currentPosition().boxID == b.id)
         await wait("sounds") { recorder.peak(from: restarted) > 0.2 }
@@ -346,8 +352,8 @@ import Testing
         engine.setMode(.chain)
         #expect(engine.currentPosition().mode == .chain)
         engine.setMode(.jam)
-        engine.queue(boxID: b.id)
-        #expect(engine.currentPosition().queuedBoxID == b.id)
+        engine.select(boxID: b.id)
+        #expect(engine.currentPosition().boxID == b.id)
         for number in 1...500 {
             var edited = song()
             edited.name = "\(number)"
@@ -429,9 +435,9 @@ import Testing
         await wait("plays") { engine.currentPosition().isPlaying }
         engine.stop()
         await wait("stopped") { engine.currentPosition().boxID == a.id }
-        engine.queue(boxID: b.id)
+        engine.select(boxID: b.id)
         monitor.onEvent?(event)
-        #expect(engine.currentPosition().queuedBoxID == b.id)
+        #expect(engine.currentPosition().boxID == b.id)
         engine.play()
         await wait("plays again") { engine.currentPosition().isPlaying }
         #expect(engine.currentPosition().boxID == b.id)
@@ -440,13 +446,87 @@ import Testing
 
     @Test func chosenBoxSurvivesAFailedPlay() async {
         let engine = controller()
-        engine.queue(boxID: b.id)
+        engine.select(boxID: b.id)
         monitor.failures = 1
         engine.play()
         #expect(engine.problem != nil)
         engine.play()
         await wait("plays") { engine.currentPosition().isPlaying }
         #expect(engine.currentPosition().boxID == b.id)
+        engine.stop()
+    }
+
+    @Test(arguments: [PlayMode.jam, .chain]) func selectingTwiceKeepsTheBoxAndTheMode(mode: PlayMode) async {
+        var both = song()
+        both.chain.append(ChainEntry(boxID: b.id, repeats: 1))
+        let engine = controller(both)
+        engine.setMode(mode)
+        engine.select(boxID: b.id)
+        engine.select(boxID: b.id)
+        #expect(engine.currentPosition().boxID == b.id && engine.currentPosition().mode == mode)
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id && engine.currentPosition().mode == mode)
+        engine.stop()
+    }
+
+    /// The first play is called off while the kit is still being made.
+    @Test(arguments: [PlayMode.jam, .chain]) func selectionSurvivesAStopBeforeTheFirstBeat(mode: PlayMode) async {
+        var both = song()
+        both.chain.append(ChainEntry(boxID: b.id, repeats: 1))
+        let engine = controller(both, kit: { rate in
+            Thread.sleep(forTimeInterval: 0.5)
+            return Self.kit(1)(rate)
+        })
+        engine.setMode(mode)
+        engine.select(boxID: b.id)
+        engine.play()
+        #expect(!engine.currentPosition().isPlaying)
+        engine.stop()
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id)
+        engine.stop()
+    }
+
+    /// Queueing toggles and leaves chain mode; neither may happen to somebody who only looks for a box to start with.
+    @Test func queueingWhileStoppedSelects() {
+        let engine = controller()
+        engine.setMode(.chain)
+        engine.queue(boxID: b.id)
+        engine.queue(boxID: b.id)
+        let position = engine.currentPosition()
+        #expect(position.boxID == b.id && position.mode == .chain && position.queuedBoxID == nil)
+    }
+
+    @Test func deletedSelectionDoesNotStopPlay() async {
+        let engine = controller()
+        engine.select(boxID: b.id)
+        var edited = song()
+        edited.boxes.removeLast()
+        engine.apply(song: edited)
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == a.id)
+        engine.stop()
+    }
+
+    // MARK: MIDI
+
+    /// The MIDI side has to be told of each new bridge, with the latency that goes with it.
+    @Test func hitsOfEveryBridgeReachMIDI() async {
+        let engine = controller()
+        var bridges: [RenderBridge] = [], latencies: [Double] = []
+        engine.onBridgeChange = {
+            bridges.append($0)
+            latencies.append(engine.latency.output)
+        }
+        #expect(bridges.count == 1)     // the present one, at once
+        await playB(engine)
+        monitor.latency.output = 0.3
+        monitor.onEvent?(.servicesReset)
+        #expect(bridges.count == 3 && latencies.last == 0.3)
+        await wait("hits") { (bridges.last?.midiEvents.pop()?.event.voice) == .kick }
         engine.stop()
     }
 
@@ -541,6 +621,23 @@ import Testing
         #expect(start.duration(to: .now) < .seconds(1))
         await pause(2_500)
         #expect(abs(recorder.peak(from: Recorder.now - 0.8) - 0.25) < 0.001)
+        engine.stop()
+    }
+
+    /// Pressing play just after launch must not make the same kit again.
+    @Test func playDoesNotRestartAKitOnItsWay() async {
+        let rates = Rates()
+        let engine = controller(kit: { rate in
+            rates.add(rate)
+            Thread.sleep(forTimeInterval: 0.3)
+            return Self.kit(1)(rate)
+        })
+        engine.sampleRate = { _ in 48_000 }
+        await pause(50)
+        engine.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        await pause(500)
+        #expect(rates.all == [48_000])
         engine.stop()
     }
 

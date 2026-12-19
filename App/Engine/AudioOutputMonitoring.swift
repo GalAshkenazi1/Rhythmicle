@@ -32,6 +32,8 @@ enum AudioEvent: Equatable, Sendable {
     var onEvent: ((AudioEvent) -> Void)? { get set }
     /// Call before starting an engine, and again when the option changes.
     func activate(mixWithOthers: Bool) throws
+    /// Call when there is nothing to hear any more, so that an app that was interrupted can go on.
+    func deactivate()
 }
 
 /// The owner's rules for what happens to playback (spec §7), kept apart from the engine so that they can be tested.

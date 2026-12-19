@@ -35,6 +35,11 @@ import UIKit
         try session.setActive(true)
     }
 
+    func deactivate() {
+        // It can only fail while something still plays, and then there is nothing to hand back.
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     // MARK: Notifications
 
     /// They come on any thread and are read there, because the route may change again before the main thread gets to them.
