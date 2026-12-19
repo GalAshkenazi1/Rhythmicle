@@ -42,7 +42,7 @@ final class SmokeTests: XCTestCase {
 
         XCUIDevice.shared.orientation = .landscapeLeft
         checkRingsAreOpen(in: app)
-        app.buttons["Show rings"].tap()
+        app.buttons["Hide rings"].tap()
         checkRingsAreClosed(in: app)
         attachScreenshot("rings, landscape, closed")
         XCUIDevice.shared.orientation = .portrait
@@ -62,8 +62,47 @@ final class SmokeTests: XCTestCase {
         checkRingsAreOpen(in: app)
         let toggle = app.buttons["Show Sidebar"].firstMatch
         XCTAssertTrue(toggle.exists && toggle.isHittable, "A button opens the sidebar")
-        app.buttons["Show rings"].tap()
+        app.buttons["Hide rings"].tap()
         checkRingsAreClosed(in: app)
+    }
+
+    /// Upright there is no room for the sidebar and the rings beside the circle. Then the rings are a sheet, which only
+    /// opens when asked for, and they are back beside the circle once the sidebar is closed.
+    @MainActor
+    func testSidebarAndRingsLeaveRoomForTheCircle() {
+        let app = launch(in: .portrait, screenshot: "both, first launch")
+        app.buttons["Show rings"].tap()
+        checkRingsAreOpen(in: app)
+
+        app.buttons["Show Sidebar"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add ring"].waitForNonExistence(timeout: 5), "The rings make room, and no sheet opens")
+        sleep(1)
+        attachScreenshot("both, portrait, sidebar open")
+        XCTAssertFalse(app.buttons["Add ring"].exists, "No sheet opens by itself")
+        XCTAssertGreaterThanOrEqual(element("Circle ring 1", in: app).frame.width, 290, "The circle")
+        XCTAssertGreaterThanOrEqual(app.buttons["Tempo"].frame.width, 60, "The transport")
+
+        app.buttons["Show rings"].tap()
+        XCTAssertTrue(app.buttons["Add ring"].waitForExistence(timeout: 5), "The sheet")
+        sleep(1)
+        attachScreenshot("both, portrait, sheet")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Add ring"].waitForNonExistence(timeout: 5), "The sheet closes")
+
+        app.buttons["Hide Sidebar"].firstMatch.tap()
+        checkRingsAreOpen(in: app)
+
+        // A sheet that is open when there is room again does not come back later.
+        app.buttons["Show Sidebar"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Add ring"].waitForNonExistence(timeout: 5))
+        app.buttons["Show rings"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "The sheet")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 5), "The sheet makes way for the column")
+        checkRingsAreOpen(in: app)
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        XCTAssertFalse(app.buttons["Done"].exists, "No sheet opens by itself")
     }
 
     @MainActor

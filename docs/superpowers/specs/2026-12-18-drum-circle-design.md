@@ -163,7 +163,7 @@ Circle drawing rules (from the video):
 
 **iPad** (primary): `NavigationSplitView` — sidebar with a **Boxes / Library** switch at the top, the circle large in the
 centre with the title above it and the box strip and transport row below it, and a trailing column with the ring
-lanes. The Tap pad opens from the toolbar as a large sheet. All orientations.
+lanes (a sheet, when the window and the sidebar leave under 360 pt for the circle). The Tap pad opens from the toolbar as a large sheet. All orientations.
 **iPhone, and narrow iPad windows** (compact width): `TabView` with four tabs (Circle, Boxes, Tap pad, Library) and
 the ring lanes under the circle, as in the mock-ups. iPhone is portrait only.
 **Mac**: the iPad split view in resizable windows; see §8a.

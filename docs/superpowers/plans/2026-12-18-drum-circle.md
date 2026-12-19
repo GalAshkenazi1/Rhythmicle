@@ -1170,9 +1170,10 @@ No code. Done when every verification command prints what's listed.
   "Snare, 16 steps, hits on 5 and 13" with adjustable actions to move a cursor step and toggle.
   **Step cursor:** visible previous, toggle and next buttons (44 pt) for the selected ring, with its cursor step marked on the
   circle: the precise way in when steps are too close for a finger, also without VoiceOver.
-  In portrait the inspector starts closed, so that the circle gets the full width.
+  In portrait the rings column starts closed, so that the circle gets the full width.
   `RingLaneList` (shown in `PadRoot` as a plain 300 pt column beside the circle, not `.inspector`: iPadOS 26.3 brings
-  that back from the last launch as an empty column; the user's choice is kept per orientation): rows per mock-up; long-press menu: voice picker, Style (Shape / Dots), solo, delete; "Add ring"
+  that back from the last launch as an empty column; the user's choice is kept per orientation; where less than 360 pt
+  would be left for the circle, as in portrait with the sidebar open, the same list opens as a sheet instead): rows per mock-up; long-press menu: voice picker, Style (Shape / Dots), solo, delete; "Add ring"
   button (hidden at 8). Title block: song name in display type + genre/box line. **Box strip** under the circle:
   horizontal row of compact `CircleCanvas` thumbnails (52 pt) for every box, current box highlighted, queued box
   outlined; tap → `AppModel.tapBox` (defined in Task 18 — implement it here and extend it there).

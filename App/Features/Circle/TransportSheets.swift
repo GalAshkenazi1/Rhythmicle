@@ -76,30 +76,6 @@ struct TempoSheet: View {
     }
 }
 
-/// A title, a way out, and no more height than needed.
-private struct SheetFrame<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 16) {
-            HStack {
-                Text(title).font(Theme.Typography.title())
-                Spacer()
-                Button("Done") { dismiss() }
-                    .bold()
-                    .frame(minWidth: Theme.hitSize, minHeight: Theme.hitSize)
-            }
-            content
-        }
-        .padding(24)
-        .frame(idealWidth: 400)
-        .presentationSizing(.fitted)
-    }
-}
-
 private extension View {
     /// The Mac has no wheels.
     @ViewBuilder func numberWheel() -> some View {

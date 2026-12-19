@@ -138,10 +138,14 @@ import Observation
     func setMode(_ mode: PlayMode) {
         if mode == .chain {
             selectedBoxID = nil
-            if case .startAt(_, countIn: true) = pendingStart { pendingStart = .start }
+            if case .startAt(let boxID, let countIn) = pendingStart {
+                pendingStart = countIn ? .start : .startAt(boxID: firstBoxOfChain ?? boxID, countIn: false)
+            }
         }
         host.bridge.send(.setMode(mode))
     }
+
+    private var firstBoxOfChain: UUID? { song.chain.first { song.box($0.boxID) != nil }?.boxID }
 
     /// Where playback is, for drawing.
     func currentPosition() -> PlaybackPosition {

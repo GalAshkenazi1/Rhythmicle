@@ -524,6 +524,24 @@ import Testing
         engine.stop()
     }
 
+    /// The same in the second or so after an output change. Playback goes on there without a count-in, as after any change.
+    @Test func choosingChainModeAfterAnOutputChangeStartsAtTheTop() async {
+        var song = backwards
+        song.countInBars = 1
+        let engine = controller(song)
+        engine.select(boxID: a.id)
+        engine.play()
+        await wait("A plays") { engine.currentPosition().isPlaying && !engine.currentPosition().isCountIn }
+        monitor.output = bluetooth
+        monitor.onEvent?(.outputMayHaveChanged)
+        #expect(engine.isPlaying && !engine.currentPosition().isPlaying, "It waits for more news")
+        engine.setMode(.chain)
+        await wait("goes on") { engine.currentPosition().isPlaying }
+        let position = engine.currentPosition()
+        #expect(position.boxID == b.id && position.mode == .chain && !position.isCountIn)
+        engine.stop()
+    }
+
     /// Boxes A and B, but its chain begins with B.
     private var backwards: Song {
         var song = song()
