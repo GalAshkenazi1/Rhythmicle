@@ -1097,13 +1097,13 @@ No code. Done when every verification command prints what's listed.
   Hit test: nearest ring whose radius is within `max(tolerance, spacing/2)`; step = `round(angleFraction × N) mod N`;
   `nil` inside the innermost ring's radius minus tolerance or outside outer + tolerance. `stepOutside` starts exactly where
   `hitTest` stops, and has no outer limit.
-- [ ] **Step 1: Write the failing tests:** `stepZeroIsTwelveOClock` (x == center.x, y == center.y − r),
+- [x] **Step 1: Write the failing tests:** `stepZeroIsTwelveOClock` (x == center.x, y == center.y − r),
   `quarterIsThreeOClock` (step 4 of 16 → x == center.x + r), `hitTestFindsStep` (round-trip `point` → `hitTest` for
   every step of rings with 3, 16, 32 steps on a 350×350 layout with 4 rings), `centreTapIsNil`,
   `tapBetweenRingsPicksNearer`, `playheadAngle` (`angle(1, 4) == .pi/2`), `ringGapIsLimited` (2 rings → 0.24 × outer apart; 8 rings → innermost at
   0.28 × outer), `tapOutsideFindsTheStep` (beyond the tolerance → step, on the ring → nil),
   `defaultInsetLeavesRoomForTheComet` (820 × 820 → outer ≈ 341.7, and 1.2 × outer fits the view).
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS. **Step 5: Commit** `"Circle geometry"`.
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS. **Step 5: Commit** `"Circle geometry"`.
 
 ### Task 17: Circle screen (editor)
 
