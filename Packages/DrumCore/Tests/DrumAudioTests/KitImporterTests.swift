@@ -132,7 +132,24 @@ func roleTable(name: String, role: VoiceRole?) {
     ("Lo-Fi Drums/Tom 1", .tomMid), ("Open Air Kit/Hat 1", .closedHat), ("Open and Closed Hats/Hat 1", .closedHat),
     ("Low, Mid, High Toms/Tom 1", .tomMid), ("Open Hats/Ride 1", .ride), ("Low Toms/Hat 1", .closedHat),
     ("Open/Thing", nil),
-    // Loops.
+    // "Lo-Fi" and "Hi-Fi" are not heights, and "op" before a number or Z is an instrument.
+    ("LoFi_Tom_High", .tomHigh), ("LoFi_Tom_Mid", .tomMid), ("LoFi_Tom_Low", .tomLow), ("LoFi Toms/Tom 1", .tomMid),
+    ("Lo-Fi Toms/Tom 1", .tomMid), ("HiFi Toms/Tom 1", .tomMid), ("Hi-Fi Tom 1", .tomMid),
+    ("OP-1 Hats/Hat 1", .closedHat), ("OP-Z Hats/Hat 1", .closedHat), ("OP1 Hats/Hat 1", .closedHat),
+    // In a folder of hats or toms, any word for the kind counts.
+    ("Hats/Open (Dry)/Hat 1", .openHat), ("Hats/Open Long/01", .openHat), ("Hats/Acme Open/01", .openHat),
+    ("Open Long/Hat 1", .closedHat),
+    // Short names give way to folders, and count only on their own or beside a drum machine's name.
+    ("Vox/Female Oh 1", nil), ("Snares/CH 1", .snare), ("Kick/OH", .kick), ("Vox_Ch_2", nil), ("Perc CH1", nil),
+    ("Bass Ch 1", nil), ("Room OH", nil), ("OhYeah", nil), ("808/OH 1", .openHat), ("TR-808 CH 2", .closedHat),
+    ("LinnDrum_HHO", .openHat), ("Drum OH 1", nil), ("Hat OH 1", .openHat), ("Hats/OH/01", .openHat),
+    ("Hats/Room OH", .closedHat), ("OH CH", nil), ("OH/Thing", nil),
+    // "Bass drum" and the style of music.
+    ("Drums - Bass Drum 1", .kick), ("Drums_BassDrum_01", .kick), ("Drum & Bass Drums/Thing", nil),
+    ("Drum and Bass Drum 1", nil),
+    // Loops, and names that only sound like them.
+    ("LoopMasters_Kick_01", .kick), ("BreakBeat_Kick_1", .kick), ("LoopMasters/Kicks/Punchy", .kick),
+    ("LoopCloud/Kicks/Punchy", .kick), ("BreakBeats/Kicks/Punchy", .kick),
     ("Break Kit/Kick", .kick), ("Drums (no loops)/Kick", .kick), ("LOOPS/BREAK/Amen 1", nil),
     ("Loops/Kick loop 3", nil), ("Kick Loops/Punchy", nil),
 ] as [(String, VoiceRole?)])
@@ -145,6 +162,26 @@ func rolesInFolders(path: String, role: VoiceRole?) throws {
     let report = try f.run()
     #expect(report.matched == expected)
     #expect(report.unmatched == (role == nil ? ["\(path).wav"] : []))
+}
+
+@Test func aDrumMachineFolderGivesAllItsRoles() throws {
+    let f = try Folders()
+    let roles: [String: VoiceRole] = [
+        "BD": .kick, "SD": .snare, "LT": .tomLow, "MT": .tomMid, "HT": .tomHigh, "RS": .rim, "CP": .clap, "CB": .cowbell,
+        "CY": .crash, "OH": .openHat, "CH": .closedHat,
+    ]
+    for name in roles.keys { try f.audio("808/\(name).wav") }
+    let report = try f.run()
+    #expect(report.matched == Dictionary(uniqueKeysWithValues: roles.map { ($1, "808/\($0).wav") }))
+}
+
+@Test func longNamesDoNotTakeLong() {
+    let time = ContinuousClock().measure {
+        #expect(KitImporter.role(forFilename: String(repeating: "hihat", count: 22) + "x.wav") == nil)
+        let hats = String(repeating: "hihathihathihathihat1", count: 11)
+        #expect(KitImporter.role(forFilename: "\(hats).wav") == .closedHat)
+    }
+    #expect(time < .seconds(1))
 }
 
 @Test func theChosenFoldersNameSaysWhichHat() throws {
@@ -260,6 +297,20 @@ func rolesInFolders(path: String, role: VoiceRole?) throws {
         "Snare.wav has no sound in its first 10 s, so it was skipped",
         "Rim.wav has no sound in its first 10 s, so it was skipped",
     ])
+}
+
+/// Hits after 6 s, and after the 10 s in which a sound has to start.
+@Test(arguments: [6, 12])
+func noiseBeforeALateSoundIsNotTakenForTheSound(seconds: Int) throws {
+    let f = try Folders()
+    // Noise 40 dB below the sound is too loud to be cut as silence.
+    func noise(until hit: Int) -> (Int, Int) -> Float { { _, i in i < hit ? (i % 2 == 0 ? 0.005 : -0.005) : 0.5 } }
+    try f.audio("Kick 1.wav", rate: 8_000, frames: 8_000 * 13, noise(until: 8_000 * seconds))
+    try f.audio("Kick 2.wav")
+    try f.audio("Snare.wav", rate: 8_000, frames: 8_000 * 4, noise(until: 8_000 * 3))
+    let report = try f.run()
+    #expect(report.matched == [.kick: "Kick 2.wav", .snare: "Snare.wav"])
+    #expect(report.warnings == ["Kick 1.wav has a long stretch of faint noise before its sound, so it was skipped"])
 }
 
 @Test(arguments: ["wav", "aif", "caf"])
@@ -388,14 +439,33 @@ func filesThatAreCutOffAreUsedWithAWarning(type: String) throws {
     let f = try Folders()
     try f.audio("Kick.wav")
     let files = FileManager.default
-    for (name, days) in [(".import-old", 2.0), (".import-new", 0.5), (".other", 2), ("import-mine", 2)] {
+    func age(_ name: String, days: Double) throws {
+        let date = Date(timeIntervalSinceNow: -days * 86_400)
+        try files.setAttributes([.modificationDate: date], ofItemAtPath: f.kits.appendingPathComponent(name).path)
+    }
+    let old = ".import-\(UUID().uuidString)", new = ".import-\(UUID().uuidString)"
+    let file = ".import-\(UUID().uuidString)"
+    for (name, days) in [(old, 2.0), (new, 0.5), (".import-old", 2), (".other", 2), ("import-mine", 2)] {
         let url = f.kits.appendingPathComponent(name)
         try files.createDirectory(at: url, withIntermediateDirectories: true)
         try Data([1]).write(to: url.appendingPathComponent("kick.caf"))
-        try files.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -days * 86_400)], ofItemAtPath: url.path)
+        try age(name, days: days)
     }
+    try Data([1]).write(to: f.kits.appendingPathComponent(file))
+    try age(file, days: 2)
     _ = try f.run()
-    #expect(f.kitFolders() == [".import-new", ".other", "import-mine", "my-kit"])
+    #expect(Set(f.kitFolders()) == [new, file, ".import-old", ".other", "import-mine", "my-kit"])
+}
+
+@Test func aBrokenLinkInTheWayTakesUpItsName() throws {
+    let f = try Folders()
+    try f.audio("Kick.wav")
+    let files = FileManager.default
+    try files.createDirectory(at: f.kits, withIntermediateDirectories: true)
+    try files.createSymbolicLink(at: f.kits.appendingPathComponent("my-kit"),
+                                 withDestinationURL: f.root.appendingPathComponent("gone"))
+    #expect(try f.run().kit.id == "my-kit-2")
+    #expect(f.kitFolders() == ["my-kit", "my-kit-2"])
 }
 
 @Test func aSaveThatFailsHalfwayLeavesNothing() throws {

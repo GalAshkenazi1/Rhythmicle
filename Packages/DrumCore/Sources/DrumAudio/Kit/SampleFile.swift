@@ -18,6 +18,7 @@ enum SampleFile {
         case damaged = "is damaged"
         case silent = "is silent"
         case silentStart = "has no sound in its first 10 s"
+        case noisyStart = "has a long stretch of faint noise before its sound"
         case cancelsOut = "cancels itself out when its channels are mixed to mono"
 
         var description: String { rawValue }
@@ -58,6 +59,10 @@ enum SampleFile {
         let onset = head.firstIndex { abs($0) > peak * 0.00316 } ?? 0
         let cut = max(0, onset - Int(source.sampleRate / 1_000))
         let kept = source.frames[cut...]
+
+        // Noise that is too loud for silence, and the sound comes too late: 30 dB below the loudest part is not it.
+        let keptPeak = vDSP.maximumMagnitude(kept.prefix(Int(maxSeconds * source.sampleRate)))
+        guard keptPeak >= vDSP.maximumMagnitude(source.frames) * 0.03 else { throw .noisyStart }
 
         let isTooLong = Double(kept.count) > maxSeconds * source.sampleRate
         var frames = try converted(kept, from: source.sampleRate, to: sampleRate)
