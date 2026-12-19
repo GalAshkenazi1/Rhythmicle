@@ -96,7 +96,8 @@ Anti-goals (would be a failure even if it "works")
   - *Jam* (default): loop the current box. Tapping another box **queues** it; the switch happens exactly at the end
     of the current bar. Tapping the queued box again cancels.
   - *Chain*: play the chain in order, then loop the chain. Tapping a box while it plays in Chain mode switches to Jam
-    with that box queued. While stopped it only selects the box, and play begins at its first entry in the chain.
+    with that box queued. While stopped it only selects the box, and play begins at its first entry in the chain
+    (a box that is not in the chain: at the top of the chain).
 - **Tempo**: effective BPM of a bar = `(box.bpmOverride ?? song.bpm) + trainerIncrease`. Tempo changes only at bar lines.
   `BarPlan.bpm` is the exact played tempo: everything that needs the tempo uses it and never recomputes it from
   `song.bpm + trainerIncrease`, which skips the limits and can round to just beside the trainer's target.
