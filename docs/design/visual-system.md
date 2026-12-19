@@ -81,8 +81,9 @@ Sizes are radii unless they say otherwise. `arc` = distance between two steps on
 
 | Part | Size | Opacity (of the family colour, or `text`) |
 |---|---|---|
-| Ring track | line 1; selected 2 | 0.30; selected 0.70 |
+| Ring track | line 1; selected 1.5 | 0.30; selected 0.50 |
 | Empty step | 0.03 g, at least 1.5 | 0.25; while playing 0.15 |
+| – on the selected ring | 0.03 g, at least 2 | 0.40; while playing 0.30 |
 | Polygon | line 0.03 g, at least 1.5, round joins | line 0.90, fill 0.12 |
 | Hit, shape ring | 0.15 g, at most 0.3 arc, never under 3 pt | 0.35 + 0.65 v, never under 0.45 |
 | Hit, dots ring | 0.10 g, same limits | same |
@@ -93,13 +94,15 @@ Sizes are radii unless they say otherwise. `arc` = distance between two steps on
 | Comet head | 0.035 R, centred 1.09 R from the centre; glow 0.11 R | `text` 1.0, glow 0.70 → 0 |
 | Comet tail | 36° of arc behind the head, width 0.05 g, at least 2 | `text` 0.70 → 0 |
 | Centre glow | 0.28 R, coral, radial fade to 0 | 0.25; on a kick 0.50 |
-| Muted ring | | everything × 0.35 |
+| Step cursor | upright square frame round the step, half its side = a hit's radius on that ring + 5; line 1.5, corners 3 | `text` 1.0, on a line of 4 in `ground` 0.80 |
+| Muted ring | | everything × 0.35, but not the step cursor |
 
 - Draw order: background, centre glow, bezel, then per ring from the outside in (track, empty steps, polygon, hits),
-  ripples, playhead.
-- **Inset:** pass `CircleLayout` an `outerInset` of 1/6 of half the view's shorter side, so that R = 5/6 of that half. Beyond R
-  reach the comet with its glow (0.20 R), the beat ticks (0.14 R), a kick's glow (0.09 R) and its ripple (0.04 R + 18 pt); all fit.
-  They don't in the default 24 pt: at full width on an iPad the screen's edge cuts the comet off.
+  ripples, step cursor, playhead.
+- The step cursor is the only square on the circle, so its form alone tells it from hits, ripples, the comet and the track. It
+  stays still while playing and jumps from step to step without an animation.
+- **Inset:** `CircleLayout`'s default, 1/6 of half the view's shorter side, so R = 5/6 of that half. Only thumbnails pass their own.
+  The comet with its glow (0.20 R beyond R), beat ticks (0.14 R), a kick's glow (0.09 R) and its ripple (0.04 R + 18 pt) all fit.
 - Glows are radial gradients, not blurs: a blur per dot is too slow at 8 rings × 32 steps.
 - Thumbnails (52 pt, inset 4; larger on a box card): tracks, polygons with the 0.12 fill (line 0.05 R) and dots of 0.075 R, at
   most 0.35 of the gap or the arc, at least 0.75. Flat halo of twice the dot at 0.18. No ticks, empty steps, centre glow or playhead.
@@ -121,20 +124,22 @@ Flares, ripples and the glow are computed from the play position, never stored a
 
 ## Sizes at 32 steps
 
-Distance between steps along the ring, in points, sidebar closed unless noted, with the inset of 1/6. "Rim" is the depth of the
-rim-tap area at 3 and 9 o'clock (above and below in landscape); it begins 22 pt outside R. The last column is for
-comparison: R and the outermost distance with the default inset of 24, where the rim is only 2 pt deep.
+Distance between steps along the ring, in points, sidebar closed unless noted, with `CircleLayout`'s default inset. "Rim" is the
+depth of the rim-tap area at 3 and 9 o'clock (above and below in landscape); it begins 22 pt outside R.
 
-| | R | Outermost | 4 rings: 2nd, 3rd, 4th | 8 rings: gap, innermost | Rim | Inset 24 |
+| | R | Outermost | 4 rings: 2nd, 3rd, 4th | 8 rings: gap, innermost | Rim |
 |---|---|---|---|---|---|---|
-| 11-inch portrait (820), rings inspector closed | 342 | 67 | 51, 35, 19 | 35, 19 | 46 | 386: 76 |
-| 11-inch portrait, inspector open (280) | 225 | 44 | 34, 23, 12 | 23, 12 | 23 | 246: 48 |
-| iPad mini portrait (744), inspector closed | 310 | 61 | 46, 32, 17 | 32, 17 | 40 | 348: 68 |
-| iPad mini portrait, inspector open | 193 | 38 | 29, 20, 11 | 20, 11 | 17 | 208: 41 |
-| 11-inch landscape, sidebar and inspector open | 183 | 36 | 27, 19, 10 | 19, 10 | 15 | 196: 38 |
-| iPhone portrait (390) | 162 | 32 | 24, 17, 9 | 17, 9 | 10 | 171: 34 |
+| 11-inch portrait (820), rings inspector closed | 342 | 67 | 51, 35, 19 | 35, 19 | 46 |
+| 11-inch portrait, inspector open (280) | 225 | 44 | 34, 23, 12 | 23, 12 | 23 |
+| iPad mini portrait (744), inspector closed | 310 | 61 | 46, 32, 17 | 32, 17 | 40 |
+| iPad mini portrait, inspector open | 193 | 38 | 29, 20, 11 | 20, 11 | 17 |
+| 11-inch landscape, sidebar and inspector open | 183 | 36 | 27, 19, 10 | 19, 10 | 15 |
+| iPhone portrait (390) | 162 | 32 | 24, 17, 9 | 17, 9 | 10 |
 
-- Landscape rests on an estimate: 380 pt of the 820 pt height for toolbar, title, box strip and transport. Measure it in Task 17.
+- The heights rest on an estimate: 380 pt for toolbar, title, box strip and transport. It sets the landscape row, and in 11-inch
+  portrait it leaves 800 pt, just under the width, so R there may be 333. Measure it in Task 17.
+- The estimate has no room for the step cursor's 44 pt buttons. A row of their own (52 pt) would cut R to about 162 in landscape and
+  312 in portrait. Suggestion: put the three at the trailing end of the box strip, which scrolls and is taller than 44 pt already.
 - 44 pt needs a ring radius of 224 at 32 steps, 112 at 16.
 - A tap outside the outermost ring toggles the nearest step *by angle* on the selected ring. Every ring then has the outermost ring's
   distance or a little more: over 44 pt in portrait with the inspector closed, less in the last three rows.
