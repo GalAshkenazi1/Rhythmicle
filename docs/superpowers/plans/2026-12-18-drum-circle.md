@@ -984,7 +984,11 @@ No code. Done when every verification command prints what's listed.
       public static func role(forFilename name: String) -> VoiceRole?
       public static func importKit(from folder: URL, name: String, into kitsDirectory: URL, sampleRate: Double) throws -> ImportReport
   }
-  public enum KitLoader { public static func loadAll(from kitsDirectory: URL, sampleRate: Double) -> [Kit] }
+  public enum KitLoader {
+      public static func list(in kitsDirectory: URL) -> [KitInfo]                                       // id and name; reads manifests only
+      public static func load(id: String, from kitsDirectory: URL, sampleRate: Double) -> Kit?
+      public static func loadAll(from kitsDirectory: URL, sampleRate: Double) -> [Kit]                  // only used by tests
+  }
   ```
 - Keyword rules (lower-case, split into tokens on non-letters/digits **and between letters and digits**, so `Kick01`,
   `snare2` and `HH1` match; first matching rule wins):
@@ -1133,8 +1137,14 @@ No code. Done when every verification command prints what's listed.
   latencyModel.total)`. Playhead, flares and the box strip's highlight go by it, never by `absoluteBeat` itself: just after
   a bar line the previous bar, with its own length and tempo, is still heard. Nil while stopped; `barLengthBeats` and `bpm`
   are then 0, so never divide by them. The user offset is 0 until Task 19.
-- `load` stops playback first: duplicated songs keep their box IDs, and `apply(song:)` keeps mode and trainer.
-- The editor does not follow the playing box by itself: the user stays on the box he is editing.
+- `load` stops playback, applies the song, calls `setMode(.jam)` (the spec's default) and selects the first box: duplicated
+  songs keep their box IDs, and `apply(song:)` alone keeps mode and trainer.
+- The editor does not follow the playing box by itself: the user stays on the box he is editing. A tap on a box always shows
+  it, and while playing it also queues it (question 19, the owner may change it).
+- `AppModel.play()`: in Jam mode it calls `engine.select(boxID: selectedBoxID)` before `engine.play()`, so the box on screen is
+  the one that starts. In Chain mode it does not, or the chain would never start from its top; there only a box tapped while
+  stopped counts.
+- `heard.boxID` may name a box that was just deleted: then highlight nothing and draw no playhead.
 - The position is not observable. While playing the `TimelineView` polls it; after `select`, `setMode`, `stop` and edits while
   stopped the model has to trigger a redraw itself.
 - UI (spec §8 screen 1, mock-up "Circle editor"): `CircleCanvas` = `TimelineView(.animation(paused: !isPlaying))` +
@@ -1162,7 +1172,7 @@ No code. Done when every verification command prints what's listed.
   Delete the Task 13 debug player and rewrite `testRockPresetPlaysAndStops` for the real play button.
 - [ ] **Step 1: Write the failing tests:** `AppModelTests.editTogglesAndReachesEngine` (inject a fake engine protocol
   `EngineControlling` — extract it from `EngineController` in this task — and assert `apply(song:)` called with the
-  toggled hit); `AppModelTests.tapBoxWhileStoppedSelects`; `AppModelTests.loadStopsPlayback`; `LatencyModelTests.latenciesAddUp`; `UITest testCircleTogglesHit` (launch with argument `-uitest-blank-song`, tap the centre-top of the
+  toggled hit); `AppModelTests.tapBoxWhileStoppedSelects`; `AppModelTests.loadStopsPlayback`; `AppModelTests.playStartsTheBoxOnScreen` (play, tap B, stop, show A, play → A is selected; in Chain mode nothing is selected); `LatencyModelTests.latenciesAddUp`; `UITest testCircleTogglesHit` (launch with argument `-uitest-blank-song`, tap the centre-top of the
   canvas, assert the accessibility value of ring "Kick" contains "hits on 1").
 - [ ] **Step 2: Run** → FAIL. **Step 3:** before building views, invoke `mobile-app-ui-design` for this screen with
   the mock-up; then implement. **Step 4: Run** → PASS.
@@ -1180,7 +1190,7 @@ No code. Done when every verification command prints what's listed.
 **Interfaces:**
 - Consumes: Task 7 ops, `EngineControlling.select/queue/setMode`, `PlaybackPosition.queuedBoxID` (for the *next* border).
 - Produces: `AppModel` gains `playMode: PlayMode`; `func tapBox(_ id: UUID)` (created in Task 17) — when stopped:
-  show it and `engine.select(boxID:)`, which neither toggles nor changes the mode; when playing: `engine.queue(boxID:)`.
+  show it and `engine.select(boxID:)`, which neither toggles nor changes the mode; when playing: show it and `engine.queue(boxID:)`.
 - `playMode` follows `position.mode`, because queueing a box in chain mode leaves it. A command takes a block to show, so for
   a moment after the user's own change keep his value, or the control flickers back. Call `setMode(.chain)` only on a
   real change: each call starts the chain from the top.
@@ -1260,16 +1270,19 @@ No code. Done when every verification command prints what's listed.
   for the dashed marks; on each tap uses `UITouch.timestamp` (same clock as host time: `ProcessInfo.systemUptime`
   seconds) → `position.heard(at: timestamp, latency: latencyModel.total)`, which already knows the previous bar →
   `TapRecorder.hit` with its `beatInBar` and `barLength` → `song.upsertHit` in its box. The tap just before bar 1 is heard
-  during the count-in: `countInHit`. `latencyModel` is the one of Task 17 (`engine.latency` + the user offset); nothing else
+  during the count-in: `countInHit`, but only in its last bar (count-in bars start at beat 0, so when `heard.barStartBeat +
+  heard.barLength` reaches `countInBars × barLength`). Without a count-in, a tap just before the first sound counts as beat 0. `latencyModel` is the one of Task 17 (`engine.latency` + the user offset); nothing else
   adds latencies up. A new pass begins at every *heard* bar line while recording (`heard.barStartBeat` changes) →
-  `TapSession.beginPass(snapshot:)`. "Undo last pass" restores the snapshot.
+  `TapSession.beginPass(snapshot:)`. The first snapshot is taken when recording starts, so undo also removes a hit tapped during
+  the count-in. "Undo last pass" restores the snapshot.
+- Also test in the model: with a two-bar count-in, a tap near the end of the first count-in bar records nothing.
 - UI (a large sheet from the toolbar; mock-up "Tap pad", but the snap control is **Off / Ring grid**): voice chips, enlarged single ring with snapped
   dots + dashed raw-tap marks, snap control, pad (large `Rectangle` with a `DragGesture(minimumDistance: 0)` reading the
   touch location for `padY`; use a `UIViewRepresentable`, `PadTouchView` in a file of its own, with `touchesBegan` to get `UITouch.timestamp` precisely),
   Record toggle (starts playback if stopped, honouring count-in), Undo.
 - [ ] **Step 1: Write the failing tests**
   ```swift
-  @Test func latencyChangeShiftsHeardBeat() throws {   // Review Focus 3; more cases in HeardPositionTests
+  @Test func latencyChangeShiftsHeardBeat() throws {   // in LatencyModelTests; Review Focus 3; more cases in HeardPositionTests
       let p = PlaybackPosition(isPlaying: true, absoluteBeat: 8, barStartBeat: 8, barLengthBeats: 4, bpm: 120, boxID: UUID(),
                                queuedBoxID: nil, isCountIn: false, hostTimeSeconds: 10, mode: .jam)
       let m = LatencyModel(outputLatency: 0.012, ioBufferDuration: 0.005, userOffset: 0.003)

@@ -12,6 +12,7 @@ Last updated: 19 December 2026
 | 14 | Trust the app on the iPad, then try the sound | **Yes, for finishing Session 2.** Not for building | Now |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
 | 18 | Five small choices about the look | No | Session 3a |
+| 19 | What should tapping a box do while the beat plays? | No | Session 3a |
 | 17 | Cut the silence at the start of imported samples? | No | Session 3b |
 | 12 | GarageBand or Logic? | No | Task 21a |
 | 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
@@ -71,6 +72,18 @@ The picture is `docs/design/visual-system.png`: colours, lettering and example r
 | c | **Quiet hits** are drawn fainter. Add a thin bright edge, so they're easier to see? | No, only fainter |
 | d | **Song titles:** "Amen break" as in the mock-ups, or "AMEN BREAK" as in the videos? | Amen break |
 | e | **If Reduce Motion is on** in the iPad's settings: should the playhead still go round? The effects stop either way | Yes, it keeps moving |
+
+**Your answer:**
+
+### 19. What should tapping a box do while the beat plays?
+**Blocking progress?** No. I build option a.
+
+Tapping another box while the beat plays makes it start at the next bar line. What should the big circle show?
+
+- **a) The box you tapped, straight away (default).** You can look at it and change it before it starts.
+- **b) The box that's playing.** The circle changes when the sound changes, so it always shows what you hear.
+
+Either way, when you press play in Jam mode, the box on the screen is the one that starts.
 
 **Your answer:**
 
