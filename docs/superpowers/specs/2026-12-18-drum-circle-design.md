@@ -113,7 +113,9 @@ Anti-goals (would be a failure even if it "works")
 - **Built-in "Synth" kit**, generated in code at launch (no sample licences, deterministic): kick, snare, rim, clap,
   closed hat, open hat, pedal hat, low/mid/high tom, ride, crash, cowbell, clave, shaker, click.
 - **Import kit from Files**: pick a folder of WAV/AIFF/CAF/M4A one-shots; filenames are matched to roles by keyword;
-  files are converted to mono at the engine sample rate and trimmed to 4 s. Missing roles fall back to the Synth kit.
+  files are converted to mono at the engine sample rate. Silence before the sound is cut, so that it starts on its hit
+  (owner question 17), and the sound is trimmed to 4 s. Folder names help where filenames say too little ("Open Hats/Hat
+  01", "Toms/Low 1"). Loops are left out. Missing roles fall back to the Synth kit.
   Suggested source for real kits: any CC0 pack (owner's choice).
 - Engine: 48 kHz (or hardware rate), mono mix, 64-voice pool (oldest voice stolen, with a 5 ms fade), open hat choked by closed/pedal hat.
 - Audio session: `.playback`, background audio enabled (keeps playing with screen locked), preferred IO buffer 5 ms,

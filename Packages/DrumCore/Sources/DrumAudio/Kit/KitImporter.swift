@@ -17,6 +17,11 @@ public enum KitImportError: LocalizedError, Equatable {
     /// The name of a folder that does not exist or may not be read.
     case folderUnreadable(String)
     case noUsableSounds(folder: String, warnings: [String])
+    /// The folder's name.
+    case onlyLoops(String)
+    /// The kit's name.
+    case couldNotSave(String)
+    case diskFull(String)
 
     public var errorDescription: String? {
         switch self {
@@ -26,6 +31,12 @@ public enum KitImportError: LocalizedError, Equatable {
             (["No drum sounds could be used from the folder “\(folder)”. Files need a drum's name in their own name or "
                 + "their folder's, such as “Kick 1.wav”, and must be WAV, AIFF, CAF, M4A or MP3."] + warnings)
                 .joined(separator: "\n")
+        case .onlyLoops(let folder):
+            "Going by their names, the files in the folder “\(folder)” are all loops. A kit needs single drum hits."
+        case .couldNotSave(let kit):
+            "The kit “\(kit)” could not be saved."
+        case .diskFull(let kit):
+            "The kit “\(kit)” could not be saved, because there is not enough free space."
         }
     }
 }
@@ -35,8 +46,10 @@ public enum KitImporter {
     /// Saves a new kit in `kitsDirectory` (created if needed), in a folder named after its ID.
     ///
     /// Looks through subfolders, four levels deep. If several files fit a role, the first usable one in Finder's order
-    /// plays it, and files that name the role themselves come before files that are only in a folder that does. Roles
-    /// without a file are missing from the kit.
+    /// plays it. Files that name their drum themselves come before files that are only in a folder that does, and files
+    /// from a folder of loops come last. Roles without a file are missing from the kit.
+    ///
+    /// Silence before a sound is cut, so that it starts on its hit.
     ///
     /// The folder is only read, never changed. If it comes from a document picker its URL is security-scoped, and the
     /// caller must call `startAccessingSecurityScopedResource()` before this and the matching stop afterwards.
@@ -51,31 +64,25 @@ public enum KitImporter {
         var skipped: Set<String> = []
 
         for role in VoiceRole.allCases {
-            let candidates = files.filter { $0.role == role && $0.isNamedAfterRole }
-                + files.filter { $0.role == role && !$0.isNamedAfterRole }
-            for file in candidates {
+            let candidates = files.filter { $0.role == role }
+            for file in Preference.allCases.flatMap({ level in candidates.filter { $0.preference == level } }) {
                 do throws(SampleFile.Failure) {
-                    let (sample, wasTrimmed) = try SampleFile.read(file.url, sampleRate: sampleRate)
-                    if vDSP.maximumMagnitude(sample.frames) >= 0.001 {
-                        if wasTrimmed { warnings.append("\(file.path) trimmed to 4 s") }
-                        samples[role] = sample
-                        matched[role] = file.path
-                        break
-                    }
-                    warnings.append("\(file.path) is silent, so it was skipped")
+                    let sound = try SampleFile.readOneShot(file.url, sampleRate: sampleRate)
+                    warnings += sound.warnings.map { "\(file.path) \($0)" }
+                    samples[role] = sound.sample
+                    matched[role] = file.path
+                    break
                 } catch {
-                    let problem = switch error {
-                    case .unreadable: "could not be read"
-                    case .empty: "is empty"
-                    case .damaged: "is damaged"
-                    }
-                    warnings.append("\(file.path) \(problem), so it was skipped")
+                    warnings.append("\(file.path) \(error.description), so it was skipped")
+                    skipped.insert(file.path)
                 }
-                skipped.insert(file.path)
             }
         }
 
         guard !samples.isEmpty else {
+            let loops = files.count(where: \.isLoop)
+            if loops > 0, loops == files.count { throw KitImportError.onlyLoops(folder.lastPathComponent) }
+            if loops > 0 { warnings.append("\(loops) \(loops == 1 ? "file was" : "files were") left out as loops") }
             throw KitImportError.noUsableSounds(folder: folder.lastPathComponent, warnings: warnings)
         }
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -94,7 +101,7 @@ extension KitImporter {
     public static func role(forFilename name: String) -> VoiceRole? {
         guard isSoundFile(name) else { return nil }
         let words = words(in: (name as NSString).deletingPathExtension)
-        return isLoop(words) ? nil : role(for: words)
+        return isLoop(words) ? nil : role(filename: words, folders: [])
     }
 
     private static func isSoundFile(_ name: String) -> Bool {
@@ -105,55 +112,127 @@ extension KitImporter {
         !words.isDisjoint(with: ["loop", "break"])
     }
 
+    /// What one name says: a role, or a drum that comes in several kinds, which other words tell apart.
+    private enum Drum {
+        case role(VoiceRole), hat, tom
+
+        /// The words for each kind, the strongest first.
+        var kinds: [(role: VoiceRole, words: Set<String>)] {
+            switch self {
+            case .role: []
+            case .hat: [(.openHat, ["open", "op", "ohh", "oh", "hho"]), (.pedalHat, ["pedal", "pdl", "foot", "phh"]),
+                        (.closedHat, ["closed", "close", "cl", "chh", "ch", "hhc"])]
+            case .tom: [(.tomLow, ["low", "lo", "floor", "ft", "lt"]), (.tomHigh, ["hi", "high", "ht"]),
+                        (.tomMid, ["mid", "mt"])]
+            }
+        }
+    }
+
     /// The first rule that fits wins.
-    private static func role(for words: Set<String>) -> VoiceRole? {
+    private static func drum(in words: Set<String>) -> Drum? {
         func has(_ any: String...) -> Bool { !words.isDisjoint(with: any) }
 
-        if has("hat", "hh", "hihat", "chh", "ohh", "phh", "openhat", "closedhat", "pedalhat") {
-            if has("open", "op", "ohh", "openhat") { return .openHat }
-            if has("pedal", "pdl", "foot", "phh", "pedalhat") { return .pedalHat }
-            return .closedHat
-        }
-        if has("kick", "bd", "kik", "bassdrum") { return .kick }
-        if has("snare", "sd", "snr") { return .snare }
-        if has("rim", "stick", "rs", "rimshot") { return .rim }
-        if has("clap", "cp") { return .clap }
-        if has("tom") {
-            if has("low", "lo", "floor", "ft") { return .tomLow }
-            return has("hi", "high") ? .tomHigh : .tomMid
-        }
-        if has("ride") { return .ride }
-        if has("crash", "crashes", "cymbal", "cym") { return .crash }
-        if has("cowbell", "bell", "cb") { return .cowbell }
-        if has("clave") { return .clave }
-        if has("shaker", "maraca", "shk") { return .shaker }
-        if has("click", "metro", "block") { return .click }
+        if has("hat", "hh", "hihat", "chh", "ohh", "phh", "hho", "hhc") { return .hat }
+        if has("kick", "bd", "kik", "bassdrum") { return .role(.kick) }
+        if has("snare", "sd", "snr") { return .role(.snare) }
+        if has("rim", "stick", "rs") { return .role(.rim) }
+        if has("clap", "cp") { return .role(.clap) }
+        if has("tom") { return .tom }
+        if has("ride") { return .role(.ride) }
+        if has("crash", "crashes", "cymbal", "cym") { return .role(.crash) }
+        if has("cowbell", "bell", "cb") { return .role(.cowbell) }
+        if has("clave") { return .role(.clave) }
+        if has("shaker", "maraca", "shk") { return .role(.shaker) }
+        if has("click", "metro", "block") { return .role(.click) }
+        // Last, because beside a drum's name these can mean something else: "Kick OH" is a kick's overhead microphone.
+        if has("oh") { return .role(.openHat) }
+        if has("ch") { return .role(.closedHat) }
+        if has("lt") { return .role(.tomLow) }
+        if has("mt") { return .role(.tomMid) }
+        if has("ht") { return .role(.tomHigh) }
+        if has("cy") { return .role(.crash) }
         return nil
     }
 
-    /// The lower-case words of a name, split at anything but letters. Plurals count as the singular too, and
-    /// "bass drum" as one word.
+    /// The nearest name that has a drum in it decides, the filename first, then the folders from the inside out. Which
+    /// hat or tom it is may be said by any of the names; again the nearest wins.
+    private static func role(filename: Set<String>, folders: [Set<String>]) -> VoiceRole? {
+        guard let drum = ([filename] + folders).lazy.compactMap(drum).first else { return nil }
+        let kinds = drum.kinds
+        func kindsNamed(in words: Set<String>) -> [VoiceRole] {
+            kinds.filter { !$0.words.isDisjoint(with: words) }.map(\.role)
+        }
+        let fallback: VoiceRole
+        switch drum {
+        case .role(let role): return role
+        case .hat: fallback = .closedHat
+        case .tom: fallback = .tomMid
+        }
+        if let kind = kindsNamed(in: filename).first { return kind }
+
+        // A folder counts if it is about this drum ("Open Hats") or says nothing else ("Open"), unlike "Lo-Fi Kit". One
+        // with several kinds ("Open and Closed Hats") does not tell them apart.
+        let allKinds = kinds.reduce(into: Set<String>()) { $0.formUnion($1.words) }
+        for words in folders {
+            let isAboutThisDrum = switch (Self.drum(in: words), drum) {
+            case (.hat, .hat), (.tom, .tom): true
+            default: words.isSubset(of: allKinds)
+            }
+            let found = kindsNamed(in: words)
+            if isAboutThisDrum, found.count == 1 { return found[0] }
+        }
+        return fallback
+    }
+
+    /// The lower-case words of a name: split at anything but letters, where lower case turns to upper case, and
+    /// between drum words written as one ("sidestick"). Plurals of drum words are made singular; "bass drum" counts as one word.
     private static func words(in name: String) -> Set<String> {
-        let list = name.lowercased().split { !$0.isLetter }.map(String.init)
+        var spaced = ""
+        for character in name {
+            if character.isUppercase, spaced.last?.isLowercase == true { spaced.append(" ") }
+            spaced.append(character)
+        }
+        let list = spaced.lowercased().split { !$0.isLetter }.flatMap { drumWords(in: $0) ?? [String($0)] }
         var words = Set(list)
-        for word in list where word.count > 3 && word.hasSuffix("s") { words.insert(String(word.dropLast())) }
-        for (word, next) in zip(list, list.dropFirst()) where word == "bass" && ["drum", "drums"].contains(next) {
-            words.insert("bassdrum")
+        for i in list.indices.dropFirst() where list[i - 1] == "bass" && list[i] == "drum" {
+            // In "drum and bass drums" it is the style of music.
+            if i < 2 || !["drum", "and", "n"].contains(list[i - 2]) { words.insert("bassdrum") }
         }
         return words
+    }
+
+    /// The longest first, so that "hihat" is not taken for "hi" and "hat".
+    private static let joinableWords = [
+        "maraca", "cymbal", "closed", "shaker", "clave", "crash", "click", "break", "block", "cross", "floor", "pedal",
+        "snare", "stick", "hihat", "clap", "drum", "foot", "hand", "high", "kick", "loop", "open", "ride", "shot",
+        "side", "bass", "bell", "wood", "cow", "hat", "low", "mid", "rim", "tom", "hh", "hi", "lo",
+    ]
+
+    /// The drum words that make up `word` without anything left over; nil if it has other letters too.
+    private static func drumWords(in word: Substring) -> [String]? {
+        if word.isEmpty || word == "s" { return [] }
+        for first in joinableWords where word.hasPrefix(first) {
+            if let rest = drumWords(in: word.dropFirst(first.count)) { return [first] + rest }
+        }
+        return nil
     }
 }
 
 // MARK: - Files
 
 extension KitImporter {
+    /// Which of several files for one role to try first.
+    private enum Preference: CaseIterable {
+        case ownName, folderName, loopFolder
+    }
+
     private struct SoundFile {
         let url: URL
         /// Inside the chosen folder.
         let path: String
         let role: VoiceRole?
-        /// False if the role comes from a folder's name.
-        let isNamedAfterRole: Bool
+        let preference: Preference
+        let isLoop: Bool
     }
 
     private static let maxFolderDepth = 4
@@ -161,10 +240,11 @@ extension KitImporter {
     /// The visible sound files in Finder's order of their names, and warnings about subfolders that cannot be opened.
     private static func soundFiles(in folder: URL) throws -> (files: [SoundFile], warnings: [String]) {
         let manager = FileManager.default
+        let realFolder = folder.resolvingSymlinksInPath()
         var unreadable: [String] = []
-        guard (try? manager.contentsOfDirectory(atPath: folder.path)) != nil,
+        guard (try? manager.contentsOfDirectory(atPath: realFolder.path)) != nil,
               let enumerator = manager.enumerator(
-                at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+                at: realFolder, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
                 options: [.skipsHiddenFiles, .skipsPackageDescendants],
                 errorHandler: { url, _ in
                     unreadable.append(url.lastPathComponent)
@@ -189,31 +269,56 @@ extension KitImporter {
         return (files, warnings)
     }
 
-    /// A file whose own name gives no role takes it from the nearest folder that has one, the chosen folder included.
-    /// The chosen folder's name does not make its files loops, though: the user picked it as a kit.
+    /// Names that say "loop" rule a file out, with two exceptions. A folder's name does not if the file's own name has
+    /// a drum in it ("Break Kit/Kick"), and the chosen folder's never does, because the user picked it as a kit.
     private static func soundFile(_ url: URL, path: ArraySlice<String>, in folder: URL) -> SoundFile {
-        let filename = url.lastPathComponent
-        let nameWords = words(in: (filename as NSString).deletingPathExtension)
-        let folderWords = path.dropLast().reversed().map(words)
-        let ownRole = role(for: nameWords)
-        let role = ([nameWords] + folderWords).contains(where: isLoop)
-            ? nil : ownRole ?? (folderWords + [words(in: folder.lastPathComponent)]).lazy.compactMap(role).first
-        return SoundFile(url: url, path: path.joined(separator: "/"), role: role, isNamedAfterRole: ownRole != nil)
+        let filename = words(in: (url.lastPathComponent as NSString).deletingPathExtension)
+        let subfolders = path.dropLast().reversed().map(words)
+        let namesDrum = drum(in: filename) != nil, isInLoopFolder = subfolders.contains(where: isLoop)
+        let isLoop = isLoop(filename) || (isInLoopFolder && !namesDrum)
+        return SoundFile(
+            url: url, path: path.joined(separator: "/"),
+            role: isLoop ? nil : role(filename: filename, folders: subfolders + [words(in: folder.lastPathComponent)]),
+            preference: isInLoopFolder ? .loopFolder : namesDrum ? .ownName : .folderName, isLoop: isLoop)
     }
 }
 
 // MARK: - Saving
 
 extension KitImporter {
-    /// Writes the kit under a hidden name beside its final place, then moves it there in one step.
     static func save(_ samples: [VoiceRole: SampleBuffer], name: String, in kitsDirectory: URL) throws -> Kit {
+        let directory = kitsDirectory.resolvingSymlinksInPath()
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            removeLeftovers(in: directory)
+            return try write(samples, name: name, in: directory)
+        } catch {
+            let free = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+            let needed = samples.values.reduce(0) { $0 + $1.frames.count * MemoryLayout<Float>.size + 16_384 }
+            throw saveError(error, name: name, bytesNeeded: needed, bytesFree: free)
+        }
+    }
+
+    /// What to tell the user when saving fails. Goes by the free space as well, because the errors of `AVAudioFile` do
+    /// not say that the disk is full.
+    static func saveError(_ error: any Error, name: String, bytesNeeded: Int, bytesFree: Int?) -> KitImportError {
+        let errors = [error as NSError] + (error as NSError).underlyingErrors.map { $0 as NSError }
+        let saysFull = errors.contains {
+            ($0.domain == NSCocoaErrorDomain && $0.code == CocoaError.fileWriteOutOfSpace.rawValue)
+                || ($0.domain == NSPOSIXErrorDomain && [ENOSPC, EDQUOT].contains(Int32($0.code)))
+        }
+        return saysFull || (bytesFree ?? .max) < bytesNeeded ? .diskFull(name) : .couldNotSave(name)
+    }
+
+    private static let temporaryPrefix = ".import-"
+
+    /// Writes the kit under a hidden name beside its final place, then moves it there in one step.
+    private static func write(_ samples: [VoiceRole: SampleBuffer], name: String, in directory: URL) throws -> Kit {
         let manager = FileManager.default
-        try manager.createDirectory(at: kitsDirectory, withIntermediateDirectories: true)
-        let temporary = kitsDirectory.appendingPathComponent(".import-\(UUID().uuidString)")
+        let temporary = directory.appendingPathComponent(temporaryPrefix + UUID().uuidString)
         defer { try? manager.removeItem(at: temporary) }
         try manager.createDirectory(at: temporary, withIntermediateDirectories: false)
 
-        let id = unusedID(for: name, in: kitsDirectory)
         var roles: [String: String] = [:]
         for (role, sample) in samples {
             let file = "\(role.rawValue).caf"
@@ -222,27 +327,44 @@ extension KitImporter {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(KitManifest(id: id, name: name, roles: roles))
-            .write(to: temporary.appendingPathComponent(KitManifest.filename))
-        // Throws if the folder exists by now.
-        try manager.moveItem(at: temporary, to: kitsDirectory.appendingPathComponent(id))
-        return Kit(id: id, name: name, samples: samples)
+        while true {
+            let id = unusedID(for: name, in: directory)
+            let destination = directory.appendingPathComponent(id)
+            try encoder.encode(KitManifest(id: id, name: name, roles: roles))
+                .write(to: temporary.appendingPathComponent(KitManifest.filename))
+            do {
+                try manager.moveItem(at: temporary, to: destination)
+                return Kit(id: id, name: name, samples: samples)
+            } catch where manager.fileExists(atPath: destination.path) {
+                // Another import took the ID just now: try the next one.
+            }
+        }
     }
 
-    /// The name in plain lower-case letters, digits and hyphens, with a number if another kit has that ID or folder.
-    private static func unusedID(for name: String, in kitsDirectory: URL) -> String {
+    /// Removes what an import left behind when the app was stopped in the middle. A day old, so that none is in use.
+    private static func removeLeftovers(in directory: URL) {
+        let manager = FileManager.default
+        let names = (try? manager.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix(temporaryPrefix) {
+            let url = directory.appendingPathComponent(name)
+            let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            if let modified, modified.timeIntervalSinceNow < -86_400 { try? manager.removeItem(at: url) }
+        }
+    }
+
+    /// The name in plain lower-case letters, digits and hyphens, with a number if another kit has it.
+    private static func unusedID(for name: String, in directory: URL) -> String {
         let latin = name.applyingTransform(.toLatin, reverse: false) ?? name
         let plain = latin.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil).lowercased()
-        let parts = plain.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
-        let slug = parts.isEmpty ? "kit" : String(parts.joined(separator: "-").prefix(60))
+        let words = plain.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
+        // Cut to length, then split again to lose a hyphen at the end.
+        let slug = words.joined(separator: "-").prefix(60).split(separator: "-").joined(separator: "-")
+        let base = slug.isEmpty ? "kit" : slug
 
-        let savedIDs = KitLoader.folders(in: kitsDirectory).compactMap { try? KitManifest(folder: $0).id }
-        let taken = Set(savedIDs + [SynthKit.id])
         func isTaken(_ id: String) -> Bool {
-            taken.contains(id)
-                || FileManager.default.fileExists(atPath: kitsDirectory.appendingPathComponent(id).path)
+            id == SynthKit.id || FileManager.default.fileExists(atPath: directory.appendingPathComponent(id).path)
         }
-        guard isTaken(slug) else { return slug }
-        return (2...).lazy.map { "\(slug)-\($0)" }.first { !isTaken($0) }!
+        guard isTaken(base) else { return base }
+        return (2...).lazy.map { "\(base)-\($0)" }.first { !isTaken($0) }!
     }
 }

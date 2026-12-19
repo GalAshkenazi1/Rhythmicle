@@ -985,12 +985,18 @@ No code. Done when every verification command prints what's listed.
   8) tom + (low|lo|floor|ft) → tomLow 9) tom + (hi|high) → tomHigh 10) tom → tomMid 11) ride → ride
   12) crash|cymbal|cym → crash 13) cowbell|bell|cb → cowbell 14) clave|claves → clave 15) shaker|maraca|maracas|shk
   → shaker 16) click|metro|block → click. Only `wav aif aiff caf m4a mp3` are considered.
-  As built, after a look at real sample names: also op + hat → openHat, pdl + hat and phh → pedalHat, openhat, closedhat,
-  pedalhat, rimshot, bassdrum and "bass drum" → kick, and plurals. A name that gives no role falls back to the nearest
-  folder's name. Files with loop or break in their name or a subfolder's are not used.
+  As built: also op/oh/hho + hat → openHat, pdl + hat and phh → pedalHat, hhc → closedHat, "bass drum" → kick, plurals,
+  and joined names, split where lower case turns to upper case or into known drum words (HiHatOpen, KickDrum, sidestick;
+  "bdrum" stays nil). On their own and after all other rules: OH, CH, LT, MT, HT, CY. A name that gives no role falls back
+  to the nearest folder's name. Open/closed/pedal and low/mid/high count from the filename first, then from folders, the
+  nearest first, if the folder is about that drum or says nothing else. Files with loop or break in their name are not
+  used; those in a folder named so only if their own name gives a role, and then as the last choice.
 - Conversion: `AVAudioFile` read → `AVAudioConverter` to mono Float32 at `sampleRate` (average channels) → trim to
   4 s (warning "‹file› trimmed to 4 s") → warn "‹file› is silent" if peak < 0.001 (skip it). Copy converted audio as
   CAF into `kitsDirectory/<slug>/<role>.caf` and write `kit.json` (`{"id","name","roles":{role: file}}`).
+  As built (owner question 17, default a): the silence before the sound is cut, up to 1 ms before it first comes within
+  50 dB of its peak, with a warning if more than 20 ms went. The sound must start in the first 10 s; the 4 s count from
+  the cut. Sounds that end abruptly get a 5 ms fade-out. If the owner chooses b, remove the cut in `SampleFile`.
 - [x] **Step 1: Write the failing tests:** `roleTable` with cases `"Kick_01.wav"→kick`, `"OH Open Hat.wav"→openHat`,
   `"HH closed.aif"→closedHat`, `"SD-Ghost.wav"→snare`, `"Floor Tom.wav"→tomLow`, `"Hi Tom 2.wav"→tomHigh`,
   `"Cowbell.wav"→cowbell`, `"Kick01.wav"→kick`, `"snare2.wav"→snare`, `"HH1.wav"→closedHat`, `"bdrum.wav"→nil` (whole-token matching: "bdrum" is not "bd"), `"notes.txt"→nil`;

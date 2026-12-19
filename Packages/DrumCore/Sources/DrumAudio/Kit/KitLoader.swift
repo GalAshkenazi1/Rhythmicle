@@ -27,31 +27,32 @@ public enum KitLoader {
     /// Every kit in the folder, converted to `sampleRate`, sorted by name.
     ///
     /// A sound that cannot be read is left out of its kit. A kit without any sound, or without a readable description,
-    /// is left out altogether. No two kits have the same ID, and none has the built-in kit's.
+    /// is left out altogether, and so is one whose ID is not its folder's name, such as a copy made in Finder. So no
+    /// two kits have the same ID, and none has the built-in kit's.
     public static func loadAll(from kitsDirectory: URL, sampleRate: Double) -> [Kit] {
-        var ids: Set<String> = [SynthKit.id]
-        return folders(in: kitsDirectory)
+        folders(in: kitsDirectory)
             .compactMap { kit(in: $0, sampleRate: sampleRate) }
-            .filter { ids.insert($0.id).inserted }
             .sorted { $0.name == $1.name ? finderOrder($0.id, $1.id) : finderOrder($0.name, $1.name) }
     }
 
-    /// The visible folders, in a fixed order.
-    static func folders(in kitsDirectory: URL) -> [URL] {
+    private static func folders(in kitsDirectory: URL) -> [URL] {
         let contents = try? FileManager.default.contentsOfDirectory(
-            at: kitsDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)
+            at: kitsDirectory.resolvingSymlinksInPath(), includingPropertiesForKeys: [.isDirectoryKey],
+            options: .skipsHiddenFiles)
         return (contents ?? [])
             .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
-            .sorted { finderOrder($0.lastPathComponent, $1.lastPathComponent) }
     }
 
     private static func kit(in folder: URL, sampleRate: Double) -> Kit? {
-        guard let manifest = try? KitManifest(folder: folder) else { return nil }
+        guard let manifest = try? KitManifest(folder: folder), manifest.id == folder.lastPathComponent,
+              manifest.id != SynthKit.id else { return nil }
         var samples: [VoiceRole: SampleBuffer] = [:]
         for (name, file) in manifest.roles {
-            // Only files in the kit's own folder.
-            guard let role = VoiceRole(rawValue: name), !file.contains("/") else { continue }
-            samples[role] = try? SampleFile.read(folder.appendingPathComponent(file), sampleRate: sampleRate).sample
+            let url = folder.appendingPathComponent(file)
+            // Only real files in the kit's own folder: no links, no other folders.
+            guard let role = VoiceRole(rawValue: name), !file.contains("/"),
+                  (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
+            samples[role] = try? SampleFile.read(url, sampleRate: sampleRate)
         }
         return samples.isEmpty ? nil : Kit(id: manifest.id, name: manifest.name, samples: samples)
     }
