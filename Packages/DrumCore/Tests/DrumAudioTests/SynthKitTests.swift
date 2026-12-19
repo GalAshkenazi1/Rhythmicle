@@ -111,3 +111,28 @@ private func magnitude(_ sample: SampleBuffer, at frequency: Double) -> Double {
     }
     return (re * re + im * im).squareRoot()
 }
+
+/// What a failure inside `vForce.sin` once made of the hi-hats: four enormous frames.
+@Test func damagedSignalIsBuiltAgain() {
+    let good = [0.5, -0.25, 1, -1, 0.75]
+    for value in [-5.9e232, 1.1, .infinity] {
+        var damaged = good
+        damaged[2] = value
+        var builds = 0
+        let signal = SynthKit.plausible {
+            builds += 1
+            return (builds == 1 ? damaged : good, 1)
+        }
+        #expect(signal == good)
+        #expect(builds == 2)
+    }
+}
+
+@Test func soundSignalIsBuiltOnce() {
+    var builds = 0
+    _ = SynthKit.plausible {
+        builds += 1
+        return ([1, -1], 1)
+    }
+    #expect(builds == 1)
+}

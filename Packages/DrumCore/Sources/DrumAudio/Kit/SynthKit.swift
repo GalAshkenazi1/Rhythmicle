@@ -94,6 +94,16 @@ public enum SynthKit {
         return signal.map { Float($0 / peak * 0.9) }
     }
 
+    /// The signal that `build` makes, built again if it exceeds the loudest level that its parts can add up to.
+    ///
+    /// Once, on an Intel Mac, half an AVX-512 register was lost inside `vForce.sin`. Four frames came out enormous, and
+    /// setting the peak to 0.9 then left the hi-hats silent.
+    static func plausible(_ build: () -> (signal: [Double], loudest: Double)) -> [Double] {
+        var (signal, loudest) = build()
+        for _ in 0..<2 where !(vDSP.maximumMagnitude(signal) <= loudest + 0.001) { (signal, loudest) = build() }
+        return signal
+    }
+
     /// Gain of a fourth-order Butterworth high-pass.
     private static func highPass(_ frequency: Double, cutoff: Double) -> Double {
         1 / (1 + pow(cutoff / frequency, 8)).squareRoot()
@@ -139,9 +149,14 @@ private struct Synth {
     /// Square waves built from their odd harmonics below the hearing limit, which cannot alias. `response` is the filter
     /// they pass through: the gain at a frequency.
     func squares(_ frequencies: [Double], seconds: Double, response: (_ frequency: Double) -> Double) -> [Double] {
+        SynthKit.plausible { partials(of: frequencies, seconds: seconds, response: response) }
+    }
+
+    private func partials(of frequencies: [Double], seconds: Double,
+                          response: (_ frequency: Double) -> Double) -> (signal: [Double], loudest: Double) {
         let limit = min(20_000, sampleRate * 0.45)
         let count = frameCount(seconds)
-        var out = [Double](repeating: 0, count: count)
+        var out = [Double](repeating: 0, count: count), loudest = 0.0
         for (index, frequency) in frequencies.enumerated() {
             // Squares that all started together would open with one spike far louder than the rest.
             let start = (Double(index) * 0.618).truncatingRemainder(dividingBy: 1)
@@ -152,9 +167,10 @@ private struct Synth {
                 let phases = vDSP.ramp(withInitialValue: 2 * .pi * start * harmonic,
                                        increment: 2 * .pi * frequency * harmonic / sampleRate, count: count)
                 out = vDSP.add(multiplication: (vForce.sin(phases), gain), out)
+                loudest += abs(gain)
             }
         }
-        return out
+        return (out, loudest)
     }
 
     /// Filtered white noise. Equally strong per hertz at every sample rate.
