@@ -95,8 +95,8 @@ Anti-goals (would be a failure even if it "works")
 - **Play modes**
   - *Jam* (default): loop the current box. Tapping another box **queues** it; the switch happens exactly at the end
     of the current bar. Tapping the queued box again cancels.
-  - *Chain*: play the chain in order, then loop the chain. Tapping a box while in Chain mode switches to Jam with that
-    box queued.
+  - *Chain*: play the chain in order, then loop the chain. Tapping a box while it plays in Chain mode switches to Jam
+    with that box queued. While stopped it only selects the box, and play begins at its first entry in the chain.
 - **Tempo**: effective BPM of a bar = `(box.bpmOverride ?? song.bpm) + trainerIncrease`. Tempo changes only at bar lines.
   `BarPlan.bpm` is the exact played tempo: everything that needs the tempo uses it and never recomputes it from
   `song.bpm + trainerIncrease`, which skips the limits and can round to just beside the trainer's target.
@@ -112,8 +112,8 @@ Anti-goals (would be a failure even if it "works")
 
 - **Built-in "Synth" kit**, generated in code at launch (no sample licences, deterministic): kick, snare, rim, clap,
   closed hat, open hat, pedal hat, low/mid/high tom, ride, crash, cowbell, clave, shaker, click.
-- **Import kit from Files**: pick a folder of WAV/AIFF/CAF/M4A one-shots; filenames are matched to roles by keyword;
-  files are converted to mono at the engine sample rate. Silence before the sound is cut, so that it starts on its hit
+- **Import kit from Files**: pick a folder of WAV/AIFF/CAF/M4A/MP3 one-shots; filenames are matched to roles by keyword;
+  files are converted to mono at 48 kHz, and to the engine's rate when the kit is loaded. Silence before the sound is cut, so that it starts on its hit
   (owner question 17), and the sound is trimmed to 4 s. Folder names help where filenames say too little ("Open Hats/Hat
   01", "Toms/Low 1"). Loops, and files whose drum is in doubt, are left out. Missing roles fall back to the Synth kit.
   Suggested source for real kits: any CC0 pack (owner's choice).
@@ -122,7 +122,7 @@ Anti-goals (would be a failure even if it "works")
   the output never passes full scale; quieter material stays unchanged in shape. Playback and export use the same stage.
 - Audio session: `.playback`, background audio enabled (keeps playing with screen locked), preferred IO buffer 5 ms,
   option "Mix with other apps" in Settings (off by default). About 5 s after a stop, once every sound has ended, the engine
-  is switched off to save battery; play starts it again at once.
+  is switched off to save battery, and an app that Rythmicle had interrupted may go on; play starts it again at once.
 - **Output changes**: when the output in use disappears (headphones unplugged, Bluetooth disconnected), the sound
   stops at once, ringing voices included, so that nothing comes out of the speaker. It stays stopped until the user
   presses play, which starts the current box from its beginning. Any other change (a new
@@ -132,7 +132,8 @@ Anti-goals (would be a failure even if it "works")
 - **Interruptions** (a call, another app): playback stops. It goes on afterwards only if it was playing, the system allows
   it, and the interruption was shorter than 5 minutes or the app stayed in front.
 - **Latency**: the playhead drawing and tap-pad timing subtract `outputLatency + ioBufferDuration` plus a manual
-  offset slider (−50…+50 ms) in Settings.
+  offset slider (−50…+50 ms) in Settings. Just after a bar line the previous bar is still heard, with its own box, length
+  and tempo; the playhead, the box strip and the tap pad go by what is heard.
 
 ## 8. Screens (see the three mock-ups on the canvas)
 
@@ -150,7 +151,11 @@ Circle drawing rules (from the video):
   outside the outermost ring with longer ticks on beats.
 - Playhead: a line from the centre plus a bright comet head on the outer bezel with a short trailing arc.
 - When the playhead passes a hit, the dot flares and a thin ripple ring expands and fades (~250 ms); a soft radial
-  glow in the centre pulses on kicks. All motion stops under Reduce Motion (static highlight instead).
+  glow in the centre pulses on kicks. Under Reduce Motion the playhead still moves, because it shows where the loop is, but
+  without its tail, and there are no ripples or pulse (default, question 18e; the owner may change it).
+- The gap between two rings is at most 0.24 of the outermost ring's radius, so that two or three rings stay close together
+  (default, question 18b).
+- A tap just outside the outermost ring toggles that step on the selected ring (default, question 18a).
 - Background: radial gradient from the box tint at the centre to the ground colour at the edges.
 
 **iPad** (primary): `NavigationSplitView` — sidebar with a **Boxes / Library** switch at the top, the circle large in the
@@ -166,7 +171,7 @@ components, not their tab bar or single-column layout.
    hit dots, polygons and the playhead; ring lanes in the inspector, or below the circle on iPhone (colour, name, hit count, − steps +, mute; tap = select,
    long-press = voice picker / solo / delete; "Add ring"); transport row (play/stop, BPM, meter, Feel sheet with
    swing + humanize), and a **box strip**: a row of mini-circle thumbnails of the song's boxes (as along the bottom
-   of the video) — tap one to queue it while playing, or select it while stopped. Tap a step on a ring = toggle hit. **Velocity mode** toggle: drag up/down on a hit to change
+   of the video) — tap one to queue it while playing, or select it while stopped (that keeps Jam or Chain mode). Tap a step on a ring = toggle hit. **Velocity mode** toggle: drag up/down on a hit to change
    velocity.
 2. **Boxes** (sidebar; a tab on iPhone): 2-column grid of box cards (mini circle, name, meter, BPM; borders show *playing* / *next*), add /
    duplicate / delete box, chain strip (pills "A×4", reorder by drag, + to add), Jam/Chain mode switch, tempo
@@ -199,7 +204,7 @@ Saving: autosave 1 s after the last edit, plus explicit "Save as…". Files are 
 ## 9. Output
 
 - **Audio export**: current box × N repeats, or the whole chain × N passes; WAV 16-bit 48 kHz or M4A (AAC 256 kbps);
-  rendered offline by the same renderer as playback (bit-identical timing); 2 s tail for decays; shared via share sheet.
+  rendered offline by the same renderer as playback (bit-identical timing); the last sounds ring out, at least 2 s; shared via share sheet.
 - **MIDI file**: SMF type 1, 960 PPQ, one track per ring + a conductor track (tempo + time-signature per bar),
   channel 10, General MIDI drum notes; ring hits keep swing/offset (rounded to ticks), humanize included.
 - **Live MIDI out** (CoreMIDI): virtual source "Rythmicle", plus sending to chosen destinations (USB, network

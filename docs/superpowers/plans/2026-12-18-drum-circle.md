@@ -936,7 +936,7 @@ No code. Done when every verification command prints what's listed.
 - Keep every `AVAudioSession` call in `AudioSessionManager`; `EngineController` never imports it directly (Task 21a swaps
   it for a Mac version).
 - Engine rules: `AVAudioSession` `.playback`, options `.mixWithOthers` only if the setting is on; preferred IO buffer
-  0.005 s; activate. `AVAudioEngine` → `AVAudioSourceNode` (float, the mono mix on 2 channels because Apple's mixer makes mono 3 dB quieter; the engine's output rate) → `mainMixerNode`.
+  0.005 s; activate. `AVAudioEngine` → `AVAudioSourceNode` (float, the mono mix on 2 channels because the mixer plays mono 3 dB quieter, as measured live in the iOS simulator; the engine's output rate) → `mainMixerNode`.
   In the source node block: host seconds from `AudioTimeStamp.mHostTime` via `AVAudioTime.seconds(forHostTime:)`;
   call `bridge.render`. On `AVAudioSession.interruptionNotification` `.began` → `stop()`; `.ended` with
   `.shouldResume` → restart engine and `play()`. On `routeChangeNotification` with reason
@@ -948,7 +948,11 @@ No code. Done when every verification command prints what's listed.
   As built: `RenderBridge.park()`/`unpark()` let the main thread keep a silent bridge up to date; `EngineHost` holds the
   engine and bridge, `EngineController` decides. Losing the output stops the engine at once and the next play makes a new
   one; another device is only used once the system has explained the change, or after 1.5 s. The engine goes idle 5 s after
-  a stop. A rebuild that fails, or whose engine the system stops again within 2 s, is tried once more. Output events: `AudioEvent` in `AudioOutputMonitoring.swift` (Task 21a).
+  a stop and then hands the audio session back to other apps. While stopped, `select(boxID:)` picks the box to start with
+  (no toggle, mode kept); `queue(boxID:)` is for while playing and selects otherwise. `PlaybackPosition` (now in DrumCore)
+  also carries the previous bar, and `heard(at:latency:) -> HeardPosition?` says what is heard: box, beat in bar, bar
+  length, bar start, BPM, count-in; nil while stopped. `onBridgeChange` gives the MIDI side each new bridge.
+  A rebuild that fails, or whose engine the system stops again within 2 s, is tried once more. Output events: `AudioEvent` in `AudioOutputMonitoring.swift` (Task 21a).
 - [x] **Step 1: Write the failing bridge tests** (songs with `countInBars = 0` unless stated): `commandStartsPlayback` (send `.start`, render 512 →
   `position().isPlaying`), `publishedSongIsUsed` (publish song with kick at 0, start, render → non-zero frame 0),
   `retiredSongsAreReturned` (publish twice, render, `drainRetired()` releases one — check with a weak reference to a
@@ -1078,58 +1082,87 @@ No code. Done when every verification command prints what's listed.
       public func radius(forRing index: Int) -> CGFloat                 // 0 = outermost
       public func point(ring: Int, position: Double, stepCount: Int) -> CGPoint   // position in steps (offsets allowed)
       public func hitTest(_ p: CGPoint, stepCounts: [Int], tolerance: CGFloat = 22) -> (ring: Int, step: Int)?
+      /// For a tap outside the outermost ring: the step of a ring with that many steps at the tap's angle, else nil.
+      public func stepOutside(_ p: CGPoint, stepCount: Int, tolerance: CGFloat = 22) -> Int?
       public static func angle(beatInBar: Double, barLength: Double) -> Double   // radians, 0 = 12 o'clock, clockwise
   }
   ```
-  Radii: outer = `min(w,h)/2 − outerInset`, inner = `outer × innerRadiusFraction`, rings evenly spaced; one ring → outer.
+  Radii: outer = `min(w,h)/2 − outerInset`; rings evenly spaced from there to `outer × innerRadiusFraction`, but never more
+  than `0.24 × outer` apart, which matches the mock-up (question 18b; the owner may change it); one ring → outer.
   Hit test: nearest ring whose radius is within `max(tolerance, spacing/2)`; step = `round(angleFraction × N) mod N`;
-  `nil` inside the inner radius minus tolerance or outside outer + tolerance.
+  `nil` inside the innermost ring's radius minus tolerance or outside outer + tolerance. `stepOutside` starts exactly where
+  `hitTest` stops, and has no outer limit.
 - [ ] **Step 1: Write the failing tests:** `stepZeroIsTwelveOClock` (x == center.x, y == center.y − r),
   `quarterIsThreeOClock` (step 4 of 16 → x == center.x + r), `hitTestFindsStep` (round-trip `point` → `hitTest` for
   every step of rings with 3, 16, 32 steps on a 350×350 layout with 4 rings), `centreTapIsNil`,
-  `tapBetweenRingsPicksNearer`, `playheadAngle` (`angle(1, 4) == .pi/2`).
+  `tapBetweenRingsPicksNearer`, `playheadAngle` (`angle(1, 4) == .pi/2`), `ringGapIsLimited` (2 rings → 0.24 × outer apart; 8 rings → innermost at
+  0.28 × outer), `tapOutsideFindsTheStep` (beyond the tolerance → step, on the ring → nil).
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS. **Step 5: Commit** `"Circle geometry"`.
 
 ### Task 17: Circle screen (editor)
 
 **Files:**
-- Create: `App/AppModel.swift`, `App/Features/Circle/{CircleScreen,CircleCanvas,RingLaneList,TransportBar,FeelSheet}.swift`
-- Test: `AppTests/AppModelTests.swift`, `AppUITests/SmokeTests.swift` (add `testCircleTogglesHit`)
+- Create: `Sources/DrumCore/Input/LatencyModel.swift`, `App/AppModel.swift`, `App/Features/Circle/{CircleScreen,CircleCanvas,RingLaneList,TransportBar,FeelSheet}.swift`
+- Delete: `App/Features/Root/DebugPlayer.swift`
+- Test: `Tests/DrumCoreTests/LatencyModelTests.swift`, `AppTests/AppModelTests.swift`, `AppUITests/SmokeTests.swift` (add `testCircleTogglesHit`)
 
 **Interfaces:**
 - Consumes: `Song` editing ops (Task 7), `EngineController` (Task 13), `CircleLayout` (Task 16), `Theme` (Task 15).
 - Produces:
   ```swift
   @MainActor @Observable final class AppModel {
-      init(store: SongStore, engine: EngineController, presets: [Preset])
+      init(store: SongStore, engine: any EngineControlling, presets: [Preset])
       private(set) var song: Song
       var selectedBoxID: UUID; var selectedRingIndex: Int; var velocityMode: Bool
       func edit(_ change: (inout Song) -> Void)   // applies, sends to engine, schedules autosave (Task 19)
-      func load(_ song: Song)
+      func load(_ song: Song)                     // stops playback first
+  }
+  @MainActor protocol EngineControlling: AnyObject {          // what screens and models use of EngineController
+      var isPlaying: Bool { get }; var problem: String? { get }
+      var latency: (output: Double, ioBuffer: Double) { get }; var mixWithOthers: Bool { get set }
+      func play(); func stop(); func select(boxID: UUID); func queue(boxID: UUID); func setMode(_ mode: PlayMode)
+      func apply(song: Song); func apply(kit: @escaping KitMaker.Source)
+      func currentPosition() -> PlaybackPosition
+  }
+  public struct LatencyModel: Sendable, Equatable {           // DrumCore; the only place where latencies are added up
+      public var outputLatency: Double; public var ioBufferDuration: Double; public var userOffset: Double   // seconds
+      public var total: Double { outputLatency + ioBufferDuration + userOffset }
   }
   ```
+- Playback in the model: `heard = engine.currentPosition().heard(at: ProcessInfo.processInfo.systemUptime, latency:
+  latencyModel.total)`. Playhead, flares and the box strip's highlight go by it, never by `absoluteBeat` itself: just after
+  a bar line the previous bar, with its own length and tempo, is still heard. Nil while stopped; `barLengthBeats` and `bpm`
+  are then 0, so never divide by them. The user offset is 0 until Task 19.
+- `load` stops playback first: duplicated songs keep their box IDs, and `apply(song:)` keeps mode and trainer.
+- The editor does not follow the playing box by itself: the user stays on the box he is editing.
+- The position is not observable. While playing the `TimelineView` polls it; after `select`, `setMode`, `stop` and edits while
+  stopped the model has to trigger a redraw itself.
 - UI (spec §8 screen 1, mock-up "Circle editor"): `CircleCanvas` = `TimelineView(.animation(paused: !isPlaying))` +
   `Canvas`, following spec §8 "Circle drawing rules": background `Theme.background(tint:)`; bezel ticks; per ring
   (outermost first): track circle (selected ring brighter), faint empty-step ticks, then by `ring.style` — `.shape`:
   polygon through hit positions (fill ~12 %, stroke bright; 2 hits = line, 1 hit = dot) plus hit dots; `.dots`: hit
-  dots only. Hit dot opacity `0.35 + 0.65·v` with a soft halo. Playhead from `CircleLayout.angle` using
-  `position.absoluteBeat − barStartBeat − latency × bpm/60` (so it matches what is heard): centre line + comet head
+  dots only. Sizes, opacities and timings come from `docs/design/visual-system.md`. Hit dot opacity `0.35 + 0.65·v` with a soft
+  halo. Playhead from `CircleLayout.angle` using `heard.beatInBar` and `heard.barLength`: centre line + comet head
   with a short trailing arc on the bezel. Flares/ripples: a hit whose angle the playhead passed < 250 ms ago draws
   an expanding, fading ring (radius +0…18 pt) and a brighter dot — computed from the position, no stored animation
-  state. Kick hits pulse the centre glow. Under Reduce Motion: no ripples/pulse, the comet trail becomes a static dot.
-  Gestures: `SpatialTapGesture` → `hitTest` → `toggleHit`; with `velocityMode`, `DragGesture` starting on a hit changes
+  state. Kick hits pulse the centre glow. Under Reduce Motion: no ripples or pulse, and the playhead moves without its tail (18e).
+  Gestures: `SpatialTapGesture` → `hitTest` → `toggleHit`; a tap just outside the outermost ring toggles that step on the
+  selected ring (`stepOutside`; question 18a, the owner may change it); with `velocityMode`, `DragGesture` starting on a hit changes
   velocity by −0.005 per point of vertical travel (up = louder). VoiceOver: each ring is an accessibility element
   "Snare, 16 steps, hits on 5 and 13" with adjustable actions to move a cursor step and toggle.
+  In portrait the inspector starts closed, so that the circle gets the full width.
   `RingLaneList` (shown in `PadRoot`'s inspector): rows per mock-up; long-press menu: voice picker, Style (Shape / Dots), solo, delete; "Add ring"
   button (hidden at 8). Title block: song name in display type + genre/box line. **Box strip** under the circle:
   horizontal row of compact `CircleCanvas` thumbnails (52 pt) for every box, current box highlighted, queued box
   outlined; tap → `AppModel.tapBox` (defined in Task 18 — implement it here and extend it there).
   `TransportBar`: play/stop, BPM (tap → wheel 30–300; drag horizontally ±1), meter (sheet with beats 1–32 + unit
   picker), Feel button → `FeelSheet` (swing 50–75 %, humanize timing %, humanize velocity %), velocity-mode toggle.
-  Remove the Task 13 debug button.
+  Numerals use `.numeralStyle(size:)`. It also shows `engine.problem`, with play as the way to try again, and "Getting
+  ready" while `isPlaying` but the position is not playing yet.
+  Delete the Task 13 debug player and rewrite `testRockPresetPlaysAndStops` for the real play button.
 - [ ] **Step 1: Write the failing tests:** `AppModelTests.editTogglesAndReachesEngine` (inject a fake engine protocol
   `EngineControlling` — extract it from `EngineController` in this task — and assert `apply(song:)` called with the
-  toggled hit); `AppModelTests.tapBoxWhileStoppedSelects`; `UITest testCircleTogglesHit` (launch with argument `-uitest-blank-song`, tap the centre-top of the
+  toggled hit); `AppModelTests.tapBoxWhileStoppedSelects`; `AppModelTests.loadStopsPlayback`; `LatencyModelTests.latenciesAddUp`; `UITest testCircleTogglesHit` (launch with argument `-uitest-blank-song`, tap the centre-top of the
   canvas, assert the accessibility value of ring "Kick" contains "hits on 1").
 - [ ] **Step 2: Run** → FAIL. **Step 3:** before building views, invoke `mobile-app-ui-design` for this screen with
   the mock-up; then implement. **Step 4: Run** → PASS.
@@ -1145,16 +1178,20 @@ No code. Done when every verification command prints what's listed.
 - Test: `AppTests/AppModelTests.swift` (add), `AppUITests/SmokeTests.swift` (add `testQueueShowsNext`)
 
 **Interfaces:**
-- Consumes: Task 7 ops, `EngineController.queue/setMode`, `PlaybackPosition.queuedBoxID` (for the *next* border).
+- Consumes: Task 7 ops, `EngineControlling.select/queue/setMode`, `PlaybackPosition.queuedBoxID` (for the *next* border).
 - Produces: `AppModel` gains `playMode: PlayMode`; `func tapBox(_ id: UUID)` (created in Task 17) — when stopped:
-  select it; when playing: `engine.queue(boxID:)`.
+  show it and `engine.select(boxID:)`, which neither toggles nor changes the mode; when playing: `engine.queue(boxID:)`.
+- `playMode` follows `position.mode`, because queueing a box in chain mode leaves it. A command takes a block to show, so for
+  a moment after the user's own change keep his value, or the control flickers back. Call `setMode(.chain)` only on a
+  real change: each call starts the chain from the top.
+- "Next" is shown only while playing. `repeatIndex` counts from 0: show it + 1.
 - UI (mock-up "Boxes and chain"; lives in the sidebar, so it must fit 320 pt wide): 2-column `LazyVGrid` of `BoxCard`s (mini circle = `CircleCanvas` in compact mode,
   name, "7/8, 96 BPM", state line "Playing · bar 3 of 4"/"Next, at bar end"); context menu: duplicate, rename, set BPM
   override, tint colour (8 swatches + none), delete (confirmation). "+" card adds a box. Jam / Chain segmented control. `ChainStrip`: pills "A×4",
   drag to reorder, tap to edit repeats (stepper 1–16), "+" opens a box picker. `TempoTrainerCard`: on/off, step BPM,
   every N loops, target BPM, progress bar (`song.bpm…target`). Count-in picker (Off / 1 bar / 2 bars).
 - [ ] **Step 1: Write the failing tests:** `tapBoxWhilePlayingQueues` (fake engine
-  records `queue`), UI test `testQueueShowsNext` (blank song + one added box, play, tap box B → B card shows "Next").
+  records `queue`), `queueingLeavesChainMode`, `choosingChainTwiceDoesNotRestartIt`, UI test `testQueueShowsNext` (blank song + one added box, play, tap box B → B card shows "Next").
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** (invoke `mobile-app-ui-design` first). **Step 4: Run** → PASS.
 - [ ] **Step 5: Screenshot + `ui-ux-pro-max` checklist; device check:** queue switches land exactly on the bar line
   by ear at 60 and 180 BPM; the trainer raises tempo as configured.
@@ -1164,23 +1201,31 @@ No code. Done when every verification command prints what's listed.
 
 **Files:**
 - Create: `App/Features/Library/{LibraryScreen,KitsScreen,SettingsScreen}.swift`
-- Modify: `App/AppModel.swift` (autosave, kit selection, settings persistence)
+- Modify: `App/AppModel.swift` (autosave, kit selection, settings persistence), `Sources/DrumAudio/Kit/KitImporter.swift` (move
+  the naming rules into `KitNaming.swift`, without a change; then: pair rules apply only when the first word is singular)
 - Test: `AppTests/AppModelTests.swift` (add), `AppUITests/SmokeTests.swift` (add `testOpenPresetCreatesSong`)
 
 **Interfaces:**
 - Consumes: `SongStore` (Task 9), `PresetLibrary` (Task 8), `KitImporter`/`KitLoader` (Task 14).
-- Produces: `AppModel` gains `songs: [SongSummary]`, `kits: [Kit]`, `func open(preset:)`, `func open(summary:)`,
+- Produces: `AppModel` gains `songs: [SongSummary]`, `kits: [KitInfo]` (id + name, from
+  `KitLoader.list(in:)`, with the Synth kit first), `func open(preset:)`, `func open(summary:)`,
   `func saveAs(name:)`, `func importKit(from: URL)`, `settings: AppSettings` where
   `struct AppSettings: Codable { var latencyOffsetMs = 0.0 /* −50…50 */; var mixWithOthers = false; var midiOutEnabled = false;
   var midiDestinationIDs: [Int32] = []; var linkEnabled = false }` stored in `UserDefaults` as JSON.
+- Kits: the `KitSource` of `song.kitID` is `KitLoader.load(id:from:sampleRate:)` with the Synth kit filling the gaps, and the
+  Synth kit alone for `SynthKit.id` or if the kit is gone. Call `engine.apply(kit:)` only when the kit changes, not on every
+  edit. Import off the main actor, always at 48,000 Hz, between `startAccessingSecurityScopedResource` and `stop…`.
+- Settings reach the engine at launch too, not only when changed (`mixWithOthers`, latency offset).
 - Autosave: every `edit` restarts a 1.0 s debounce `Task`; on fire, `updatedAt = .now`, `store.save`. Also save on
   `scenePhase == .background`. Last opened song id in `UserDefaults`; first launch opens a copy of "Rock".
 - UI (in the sidebar): Library list sections Presets / My songs (swipe: delete, duplicate; tap: open; context: rename) / Kits
   (Synth + imported; "Import folder…" → `.fileImporter(allowedContentTypes: [.folder])`, show `ImportReport`
-  warnings) / Settings (latency slider, mix-with-others toggle, MIDI section placeholder until Task 24).
-  Unreadable songs show a warning row "Can't open ‹file›" with Delete.
+  warnings and unmatched files, and the text of a `KitImportError`) / Settings (latency slider, mix-with-others toggle, MIDI section placeholder until Task 24).
+  Unreadable songs show a warning row "Can't open ‹file›" with Delete. A song that cannot be saved or opened gives a
+  readable message too.
 - [ ] **Step 1: Write the failing tests:** `autosaveWritesAfterDebounce` (temp store; edit; wait 1.2 s; file exists
-  with the change), `openPresetCreatesNewSong` (store gains an entry, preset untouched), UI test
+  with the change), `openPresetCreatesNewSong` (store gains an entry, preset untouched), `editsDoNotReloadTheKit`,
+  `mixWithOthersIsAppliedAtLaunch`, UI test
   `testOpenPresetCreatesSong`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [ ] **Step 5: Screenshot + checklist; device check:** import a CC0 kit folder from Files; switch kits while playing.
@@ -1189,50 +1234,51 @@ No code. Done when every verification command prints what's listed.
 ### Task 20: Tap pad (latency-aware recording)
 
 **Files:**
-- Create: `Sources/DrumCore/Input/{LatencyModel,TapRecorder}.swift`, `App/Features/TapPad/{TapPadScreen,TapPadModel}.swift`
-- Test: `Tests/DrumCoreTests/{LatencyModelTests,TapRecorderTests}.swift`, `AppUITests/SmokeTests.swift` (add `testTapPadRecords`)
+- Create: `Sources/DrumCore/Input/TapRecorder.swift`, `App/Features/TapPad/{TapPadScreen,TapPadModel}.swift`
+- Test: `Tests/DrumCoreTests/TapRecorderTests.swift`, `AppUITests/SmokeTests.swift` (add `testTapPadRecords`)
 
 **Interfaces:**
-- Consumes: `PlaybackPosition` (Task 11), `Song.upsertHit` / `replaceRing` (Task 7), `AppSettings.latencyOffsetMs` (Task 19).
+- Consumes: `PlaybackPosition.heard(at:latency:)` (Task 13), `LatencyModel` (Task 17), `Song.upsertHit` / `replaceRing` (Task 7), `AppSettings.latencyOffsetMs` (Task 19).
 - Produces:
   ```swift
-  public struct LatencyModel: Sendable, Equatable {
-      public var outputLatency: Double; public var ioBufferDuration: Double; public var userOffset: Double   // seconds
-      public var total: Double { outputLatency + ioBufferDuration + userOffset }
-      /// Beat the player was hearing at host time `t`, given the last rendered block (anchor).
-      public func heardBeat(atHostSeconds t: Double, anchorHostSeconds: Double, anchorBeat: Double, bpm: Double) -> Double
-  }
   public struct TapRecorder: Sendable {
       public init(snap: Bool)
       public var snap: Bool
       /// beatInBar 0..<barLength; padY 0 (top) … 1 (bottom)
       public func hit(beatInBar: Double, barLength: Double, stepCount: Int, padY: Double) -> Hit
+      /// A tap heard during the count-in: step 0 if it is within half a step of the bar line, otherwise nil.
+      public func countInHit(beatInBar: Double, barLength: Double, stepCount: Int, padY: Double) -> Hit?
   }
   public struct TapSession: Sendable {
       public init(); public mutating func beginPass(snapshot: Ring); public mutating func undoLastPass() -> Ring?
       public var passCount: Int { get }
   }
   ```
-  Formulas: `heardBeat = anchorBeat + (t − anchorHostSeconds − total) × bpm / 60`. Hit: `pos = beatInBar / barLength × N`;
+  Hit: `pos = beatInBar / barLength × N`;
   `r = pos.rounded()`; `step = Int(r) mod N`; offset = snap ? 0 : `pos − r`; velocity = `1 − 0.85 × clamp(padY, 0, 1)`.
 - `TapPadModel` (`@MainActor @Observable`): selected ring, `isRecording`, `snap`, `lastRawTaps: [(ring: Int, position: Double)]`
   for the dashed marks; on each tap uses `UITouch.timestamp` (same clock as host time: `ProcessInfo.systemUptime`
-  seconds) → `heardBeat` → bar-relative beat (subtract `barStartBeat`; if negative, it belongs to the previous bar →
-  add `barLength`) → `TapRecorder.hit` → `song.upsertHit`. A new pass begins at every bar line while recording
-  (watch `position.barStartBeat` change) → `TapSession.beginPass(snapshot:)`. "Undo last pass" restores the snapshot.
+  seconds) → `position.heard(at: timestamp, latency: latencyModel.total)`, which already knows the previous bar →
+  `TapRecorder.hit` with its `beatInBar` and `barLength` → `song.upsertHit` in its box. The tap just before bar 1 is heard
+  during the count-in: `countInHit`. `latencyModel` is the one of Task 17 (`engine.latency` + the user offset); nothing else
+  adds latencies up. A new pass begins at every *heard* bar line while recording (`heard.barStartBeat` changes) →
+  `TapSession.beginPass(snapshot:)`. "Undo last pass" restores the snapshot.
 - UI (a large sheet from the toolbar; mock-up "Tap pad", but the snap control is **Off / Ring grid**): voice chips, enlarged single ring with snapped
   dots + dashed raw-tap marks, snap control, pad (large `Rectangle` with a `DragGesture(minimumDistance: 0)` reading the
   touch location for `padY`; use a `UIViewRepresentable`, `PadTouchView` in a file of its own, with `touchesBegan` to get `UITouch.timestamp` precisely),
   Record toggle (starts playback if stopped, honouring count-in), Undo.
 - [ ] **Step 1: Write the failing tests**
   ```swift
-  @Test func zeroLatencyHeardBeat() {
-      let m = LatencyModel(outputLatency: 0, ioBufferDuration: 0, userOffset: 0)
-      #expect(m.heardBeat(atHostSeconds: 10.5, anchorHostSeconds: 10, anchorBeat: 8, bpm: 120) == 9)
-  }
-  @Test func latencyChangeShiftsHeardBeat() {   // Review Focus 3
+  @Test func latencyChangeShiftsHeardBeat() throws {   // Review Focus 3; more cases in HeardPositionTests
+      let p = PlaybackPosition(isPlaying: true, absoluteBeat: 8, barStartBeat: 8, barLengthBeats: 4, bpm: 120, boxID: UUID(),
+                               queuedBoxID: nil, isCountIn: false, hostTimeSeconds: 10, mode: .jam)
       let m = LatencyModel(outputLatency: 0.012, ioBufferDuration: 0.005, userOffset: 0.003)
-      #expect(abs(m.heardBeat(atHostSeconds: 10.5, anchorHostSeconds: 10, anchorBeat: 8, bpm: 120) - 8.96) < 1e-9)
+      #expect(abs(try #require(p.heard(at: 10.5, latency: m.total)).beatInBar - 0.96) < 1e-9)
+  }
+  @Test func tapJustBeforeBarOneIsStepZero() {
+      let r = TapRecorder(snap: false)
+      #expect(r.countInHit(beatInBar: 3.95, barLength: 4, stepCount: 16, padY: 0)?.step == 0)
+      #expect(r.countInHit(beatInBar: 3.8, barLength: 4, stepCount: 16, padY: 0) == nil)
   }
   @Test func snapToRingGrid() {
       #expect(TapRecorder(snap: true).hit(beatInBar: 1.02, barLength: 4, stepCount: 16, padY: 0) == Hit(step: 4, velocity: 1, offset: 0))
@@ -1296,23 +1342,21 @@ No code. Done when every verification command prints what's listed.
 ### Task 21a: macOS target, audio engine and virtual MIDI source
 
 **Files:**
-- Create: `App/Platform/macOS/OutputDeviceMonitor.swift`, `App/Engine/{AudioOutputMonitoring,MIDIOut}.swift`,
+- Create: `App/Platform/macOS/OutputDeviceMonitor.swift`, `App/Engine/MIDIOut.swift`,
   `Sources/DrumCore/Export/{GMNoteMap,MIDIScheduling}.swift`
 - Move: `App/Engine/AudioSessionManager.swift` and every other UIKit-only file → `App/Platform/iOS/`
 - Modify: `project.yml`, `.gitignore` (`App/Platform/macOS/Info.plist`), `App/Engine/EngineController.swift`,
   `Sources/DrumCore/Input/LatencyModel.swift`, `App/Features/Library/SettingsScreen.swift` (MIDI out toggle),
   `scripts/test-app.sh`
-- Test: `Tests/DrumCoreTests/{MIDISchedulingTests,LatencyModelTests}.swift`, `AppTests/EngineOutputTests.swift`
+- Test: `Tests/DrumCoreTests/{MIDISchedulingTests,LatencyModelTests}.swift`, `AppTests/OutputDeviceMonitorTests.swift`
 
 **Interfaces:**
-- Consumes: `EngineControlling` (Task 17), `RenderBridge.midiEvents` (Task 13), `LatencyModel` (Task 20).
+- Consumes: `EngineControlling` and `LatencyModel` (Task 17); `AudioOutputMonitoring`, `AudioEvent`,
+  `EngineController.onBridgeChange`, `RenderBridge.midiEvents` (Task 13).
 - Produces:
   ```swift
-  @MainActor protocol AudioOutputMonitoring: AnyObject {       // iOS: AudioSessionManager; macOS: OutputDeviceMonitor
-      var latency: (output: Double, ioBuffer: Double) { get }  // seconds
-      var onOutputChange: (() -> Void)? { get set }            // new device, rate or route → engine rebuilds
-      func activate() throws
-  }
+  @MainActor final class OutputDeviceMonitor: AudioOutputMonitoring {}   // macOS; the protocol exists since Task 13:
+      // output, latency, onEvent, activate(mixWithOthers:), deactivate()
   extension LatencyModel { public static func device(latencyFrames: Int, safetyOffsetFrames: Int, streamLatencyFrames: Int,
       bufferFrames: Int, sampleRate: Double, userOffset: Double) -> LatencyModel }
   public enum GMNoteMap { public static func note(for role: VoiceRole) -> UInt8 }   // spec §9 table
@@ -1336,6 +1380,9 @@ No code. Done when every verification command prints what's listed.
   `kAudioDevicePropertySafetyOffset`, `kAudioStreamPropertyLatency`, `kAudioDevicePropertyBufferFrameSize`,
   nominal sample rate; asks for a 256-frame buffer; listens for default-device and rate changes. `output` = the first
   three added together ÷ rate, `ioBuffer` = buffer ÷ rate.
+  Its events: `.outputLost` when the device in use is gone; `.routeChanged(explained:)` with the new devices when the old
+  one still exists, so that playback goes on quickly. `activate` and `deactivate` have nothing to do on the Mac.
+  `EngineController`'s default monitor is the platform's own.
 - `MIDIOut`: a `DispatchSourceTimer` on a `.userInteractive` queue every 1 ms drains `midiEvents` and sends
   `MIDIReceivedEventList` on the virtual source: MIDI 1.0 UMP, channel 10 (index 9), note-on stamped
   `hostTicks(hostTimeSeconds + outputLatency)`, note-off +50 ms.
@@ -1360,9 +1407,9 @@ No code. Done when every verification command prints what's listed.
   ```
 - [ ] **Step 2: Run** `./scripts/test-core.sh --filter "MIDISchedulingTests|LatencyModelTests"` → FAIL.
   **Step 3: Implement** the package parts. **Step 4: Run** → PASS.
-- [ ] **Step 5: Write the failing app test** `outputChangeRebuildsAndKeepsPlaying` (fake `AudioOutputMonitoring` changes
-  rate 48 000 → 44 100 while playing → still running, same current box, new latency) and `lostDeviceStopsPlayback` (the
-  device in use disappears → stopped, as in Task 13; `onOutputChange` must say which of the two happened).
+- [ ] **Step 5: Run `EngineControllerTests` on the Mac too** (they cover lost outputs, changes and rates with a fake
+  monitor; only their use of `AVAudioSession` has to be iOS only) **and write the failing monitor tests:**
+  `removedDeviceIsLost`, `otherDeviceIsExplained`, `sameDeviceIsNoLoss`, as a pure function of the devices before and after.
 - [ ] **Step 6: Run** `./scripts/test-app.sh mac` → FAIL. **Step 7: Implement** the target, monitor, engine split and
   `MIDIOut`. **Step 8: Run** `./scripts/test-app.sh` → PASS on iPad, iPhone and Mac.
 - [ ] **Step 9: Mac check (owner):** Rock plays; switching between speakers and headphones keeps it playing; in
@@ -1388,7 +1435,9 @@ No code. Done when every verification command prints what's listed.
 - `WindowGroup(for: Song.ID.self)`: each window owns an `AppModel` and engine; songs, kits and settings are shared.
   A window without a song shows the library with "Choose a song". `SongWindow` = `PadRoot`, minimum 900 × 640, default
   1280 × 832; open songs are restored at launch.
+- When a window closes, its engine goes, and `OutputDeviceMonitor` must remove its CoreAudio listeners.
 - [ ] **Step 1: Write the failing tests:** `startingOneWindowStopsTheOther`, `closingAWindowSavesPendingEdits`,
+  `closingAWindowRemovesItsListeners`,
   `midiFollowsThePlayingWindow` (fake engines and a fake MIDI sink).
 - [ ] **Step 2: Run** `./scripts/test-app.sh mac` → FAIL. **Step 3: Implement.** **Step 4: Run** `./scripts/test-app.sh` → PASS.
 - [ ] **Step 5: Screenshot** the window at minimum and default size and compare it with the iPad layout; run the
@@ -1417,7 +1466,7 @@ No code. Done when every verification command prints what's listed.
   counts only for the arrows.
 - `KeyMonitor` = `NSEvent.addLocalMonitorForEvents(matching: .keyDown)`; it handles events for its own window, and lets
   them through when ⌘, ⌥ or ⌃ is held or a text field is being edited. `NSEvent.timestamp` is seconds since startup, the
-  same clock as touches, and goes to `TapPadModel` with the voice → `heardBeat` → `TapRecorder` (velocity 1.0).
+  same clock as touches, and goes to `TapPadModel` with the voice → `PlaybackPosition.heard(at:latency:)` → `TapRecorder` (velocity 1.0).
 - [ ] **Step 1: Write the failing package tests**
   ```swift
   func command(_ code: UInt16, shift: Bool = false, again: Bool = false, pad: Bool = false) -> KeyCommand? {
@@ -1493,27 +1542,29 @@ No code. Done when every verification command prints what's listed.
 - Test: `Tests/DrumCoreTests/ExportRangeTests.swift`, `Tests/DrumAudioTests/AudioExporterTests.swift`
 
 **Interfaces:**
-- Consumes: `Transport` (Task 6), `Renderer` (Task 12).
+- Consumes: `Transport` (Task 6), `Renderer` (Task 12), `MasterStage` (Task 13).
 - Produces:
   ```swift
   public enum ExportRange: Sendable, Equatable { case box(UUID, repeats: Int), chain(passes: Int)
       public func barPlans(song: Song) -> [BarPlan] }          // no count-in, trainer off
   public enum AudioFileFormat: Sendable { case wav16, m4a }
   public enum AudioExporter {
-      public static func render(song: Song, kit: Kit, range: ExportRange, sampleRate: Double, tailSeconds: Double = 2) -> [Float]
+      public static func render(song: Song, kit: ResolvedKit, range: ExportRange, minimumTail: Double = 2) -> [Float]   // at the kit's rate
       public static func write(_ samples: [Float], sampleRate: Double, format: AudioFileFormat, to url: URL) throws
   }
   ```
   `render` copies the song with `countInBars = 0` and the trainer off, drives a `Renderer` (`.setMode(.jam)` +
-  `.startAt(boxID:)` for `.box`; `.setMode(.chain)` + `.start` for `.chain`) for exactly the frames of `barPlans`, in
-  4096-frame blocks, then sends `.stop` and renders the tail.
+  `.startAt(boxID:, countIn: false)` for `.box`; `.setMode(.chain)` + `.start` for `.chain`) for exactly the frames of `barPlans`, in
+  4096-frame blocks, then sends `.stop` and renders until `renderer.isSilent`, at least `minimumTail` seconds. Everything
+  goes through `MasterStage.process`, as in playback. `barPlans` is made with a `Transport`, never worked out separately;
+  a bar's frames are rounded one bar at a time, as `Renderer.Bar` does.
   `.wav16`: `AVAudioFile` with Linear PCM 16-bit, 48 kHz mono. `.m4a`: AAC 256 kbps.
 - `ExportSheet`: range (current box × 1–16 / chain × 1–8), format, "Export" → renders off the main actor
   (`Task.detached`), writes to `FileManager.temporaryDirectory/<song name>.wav|m4a`, presents `ShareLink`; on macOS a save panel (`.fileExporter`).
 - [ ] **Step 1: Write the failing tests:** `boxRangeRepeats` (`.box(A, 3)` → 3 plans, start beats 0, 4, 8);
   `chainRangePasses` (chain [A×2, B×1], `.chain(2)` → A A B A A B); `exportLengthIsBarsPlusTail` (120 BPM 4/4 ×2 bars
-  → 192_000 + 96_000 frames); `exportMatchesLivePlayback` (first 192_000 frames equal a manual `Renderer` render with
-  the same song, count-in 0); `wavRoundTrip` (write, reopen with `AVAudioFile`, same length, max abs diff < 1/32768).
+  → 192_000 + 96_000 frames, with a short kit); `exportMatchesLivePlayback` (first 192_000 frames equal those of `RenderBridge.render` with
+  the same song, count-in 0); `longSoundsRingOut` (a 4 s crash on the last step is not cut); `wavRoundTrip` (write, reopen with `AVAudioFile`, same length, max abs diff < 1/32768).
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [ ] **Step 5: Device check:** export the Funk preset chain, AirDrop the WAV to the Mac, open in any DAW at 100 BPM —
   hits line up with the grid. On the Mac, ⌘E saves the same WAV. **Commit** `"Audio export"`.
@@ -1536,7 +1587,7 @@ No code. Done when every verification command prints what's listed.
   }
   ```
   Format 1; track 0 = conductor (tempo `FF 51 03` + time signature `FF 58 04 nn dd 18 08` at every bar where they
-  change, `dd` = log2(unit)); then one track per voice role used (track name `FF 03`), channel 10 (status `0x99` /
+  change, `dd` = log2(unit)); then one track per ring (spec §9; two rings with one voice give two tracks; track name `FF 03`), channel 10 (status `0x99` /
   `0x89`), velocity = `max(1, round(v × 127))`, note length 60 ticks, ticks = `round(beat × 960)`, sorted, `FF 2F 00` end.
 - [ ] **Step 1: Write the failing tests**
   ```swift
@@ -1544,7 +1595,7 @@ No code. Done when every verification command prints what's listed.
       #expect(MIDIFileWriter.vlq(0) == [0x00]); #expect(MIDIFileWriter.vlq(127) == [0x7F])
       #expect(MIDIFileWriter.vlq(128) == [0x81, 0x00]); #expect(MIDIFileWriter.vlq(16_383) == [0xFF, 0x7F])
   }
-  @Test func headerAndTrackCount() // "MThd", length 6, format 1, ntracks == 1 + distinct voices, division 960
+  @Test func headerAndTrackCount() // "MThd", length 6, format 1, ntracks == 1 + rings, division 960
   @Test func tempoMeta120()        // conductor contains FF 51 03 07 A1 20
   @Test func timeSignatureSevenEight() // FF 58 04 07 03 18 08
   @Test func firstKickAtTickZero()     // kick track: delta 0, 99 24 7F
@@ -1577,9 +1628,13 @@ No code. Done when every verification command prints what's listed.
   `MIDIOut` gains an output port and sends the event lists of Task 21a, with the same timestamps, to the selected
   destinations with `MIDISendEventList` as well as to the virtual source. On macOS, USB, network and Bluetooth devices
   set up in Audio MIDI Setup simply appear as destinations.
+- `midiEvents` belongs to one bridge and has exactly one reader, `MIDIOut`'s timer queue. A queue that nobody reads keeps its
+  oldest 1,024 events, so on attach and when MIDI is switched on, throw away everything older than now.
+  `EngineController.onBridgeChange` gives every new bridge; attach it, and follow `engine.latency`, which changes on its own.
+- Measure on the iPad and on the Mac whether a note has to be delayed by the output latency alone or by output + IO buffer.
 - [ ] **Step 1: Write the failing tests:** `selectedDestinationReceivesNotes` (a virtual destination created in the test
   gets note-on 36 and, 50 ms later, its note-off), `unselectedDestinationReceivesNothing`,
-  `missingDestinationIsSkipped`.
+  `missingDestinationIsSkipped`, `staleEventsAreDropped`, `notesGoOnAfterTheBridgeChanges`.
 - [ ] **Step 2: Run** `./scripts/test-app.sh` → FAIL. **Step 3: Implement** the destinations + Settings UI (destination
   list; on iOS also the "Network session" toggle and "Bluetooth MIDI…" button). **Step 4: Run** → PASS.
 - [ ] **Step 5: Device check:** Mac → Audio MIDI Setup → MIDI Network Setup → connect to the iPad session; open a
@@ -1601,7 +1656,8 @@ iPad and iPhone only: the macOS target must build without LinkKit. Requires the 
 
 **Interfaces:**
 - Produces: `public protocol BeatClock: Sendable { func beatAndTempo(atHostSeconds t: Double, quantum: Double) -> (beat: Double, bpm: Double) }`;
-  `Renderer.setExternalClock(_ clock: BeatClock?)` (applied via the bridge's command queue). With a clock set, at each
+  `Renderer.setExternalClock(_ clock: BeatClock?)` (applied via the bridge's command queue; a clock is an object, so the old one
+  needs a way back to the main thread, as songs and kits have, or the audio thread frees it). With a clock set, at each
   bar line the renderer takes BPM from the clock and starts the next bar when the clock's phase within `quantum`
   (= the box's bar length in beats) wraps; song/box BPM changes are pushed to the Link session instead of used locally.
   `LinkClock` wraps `ABLLinkCaptureAudioSessionState` / `ABLLinkBeatAtTime` / `ABLLinkTimeAtBeat` on the render thread.
@@ -1622,6 +1678,7 @@ On the iPad unless a line names another device.
 
 No new code unless a check fails (then fix test-first, in the owning task's files, and commit).
 
+- [ ] `RenderAllocationTests` run on the iPad: 0 allocations and 0 frees on the render thread.
 - [ ] Fresh install → opens a copy of Rock; plays immediately; screen lock keeps it playing.
 - [ ] Polyrhythm 3:4:5 preset sounds even (no flams) at 60 and 200 BPM.
 - [ ] Each ◆ preset looks like its reference screenshot in `docs/design/reference/` (shapes, dot hats, colours, tint).
