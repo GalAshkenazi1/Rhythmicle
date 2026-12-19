@@ -3,18 +3,18 @@
 Most important first. Write your answer after **Your answer:**, or just tell Claude Code in the chat ("1: yes, 3: b").
 If a question isn't blocking, work carries on with the default until you answer.
 
-Last updated: 19 December 2026
+Last updated: 20 December 2026
 
 ## Waiting for you
 
 | # | Question | Blocking progress? | Needed by |
 |---|---|---|---|
-| 14 | Trust the app on the iPad, then try the sound and the circle | **Yes, for finishing Sessions 2 and 3a.** Not for building | Now |
+| 14 | Try the sound, the circle and the boxes on the iPad | **Yes, for finishing Sessions 2, 3a and 3b.** Not for building | Now |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
 | 17 | Cut the silence at the start of imported samples? | No | Session 3b |
 
-### 14. Trust the app on the iPad, then try the sound and the circle
-**Blocking progress?** Yes, for finishing Sessions 2 and 3a. Building the next parts carries on.
+### 14. Try the sound, the circle and the boxes on the iPad
+**Blocking progress?** Yes, for finishing Sessions 2, 3a and 3b. Building the next parts carries on.
 
 The version with sound and the circle screen is installed. It opens with the Rock beat. Changes aren't saved yet. First, trust it:
 
@@ -49,6 +49,19 @@ Then open Rhythmicle and check these. Write "ok", or what you heard or saw.
 | Hold the iPad upright, open the rings panel, close the app completely and open it again | The panel may slide in, but it's never empty | works |
 | New version: open or close the rings panel, turn the iPad there and back, quit the app and open it again | The panel is as you left it. Upright and sideways are remembered separately | |
 | New version: hold − or + next to a ring's step count | The number keeps changing while you hold | |
+
+**The boxes** (new, in the panel on the left)
+
+| Try this | What should happen | Your result |
+|---|---|---|
+| Press + to add a second box and make it sound different. Play, then tap the other box. Once at 60 BPM, once at 180 | It switches exactly when the bar ends | |
+| Tap a box while another one plays, then tap it again before the bar ends | The switch is cancelled | |
+| Choose Chain, add for example A ×2 and B ×1, and play | It plays in that order and starts again without a gap | |
+| While the chain plays, tap a box | It goes back to Jam and plays that box next | |
+| Turn on the tempo trainer: add 5 BPM every 2 loops, stop 20 BPM higher | The tempo goes up in steps and stays at the target | |
+| Set the count-in to off, 1 bar, then 2 bars | You hear that many bars of clicks | |
+| Drag a box in the chain to another place. Hold a box for its menu | Both work easily with a finger | |
+| Hold the iPad upright, open the left panel, then press the rings button | The rings slide up over the circle, because there's no room beside it | |
 
 ### 16. How do the drum sounds and presets sound?
 **Blocking progress?** No.
