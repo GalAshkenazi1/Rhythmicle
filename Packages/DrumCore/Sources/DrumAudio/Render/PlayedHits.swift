@@ -35,16 +35,27 @@ struct PlayedHits: ~Copyable {
         return true
     }
 
-    /// Carries the memory over to the edited box. Rings are recognised by their id, wherever they have moved.
+    /// Carries the memory over to the edited box. Rings are recognised by their id, wherever they have moved. No two
+    /// should share one, but if they do, they are told apart by their order.
     mutating func move(from old: Box, to new: Box) {
         spare.update(repeating: 0, count: Self.maxRings)
         for index in 0..<min(new.rings.count, Self.maxRings) {
-            let id = new.rings[index].id
-            guard let oldIndex = old.rings.firstIndex(where: { $0.id == id }), oldIndex < Self.maxRings else { continue }
+            guard let oldIndex = Self.index(in: old, ofRing: index, in: new), oldIndex < Self.maxRings else { continue }
             spare[index] = Self.converted(steps[oldIndex], from: old.rings[oldIndex],
                                           stepCount: new.rings[index].stepCount)
         }
         swap(&steps, &spare)
+    }
+
+    private static func index(in old: Box, ofRing index: Int, in new: Box) -> Int? {
+        let id = new.rings[index].id
+        var twinsBefore = 0
+        for other in 0..<index where new.rings[other].id == id { twinsBefore += 1 }
+        for oldIndex in old.rings.indices where old.rings[oldIndex].id == id {
+            if twinsBefore == 0 { return oldIndex }
+            twinsBefore -= 1
+        }
+        return nil
     }
 
     /// Follows `Ring.setStepCount`. Where a played and an unplayed hit end up on one step, that step may still play.

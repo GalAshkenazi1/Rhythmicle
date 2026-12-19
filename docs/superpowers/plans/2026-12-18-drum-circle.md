@@ -834,7 +834,7 @@ No code. Done when every verification command prints what's listed.
     `.startAt(boxID:countIn:)` starts from that box in either mode, with or without the count-in. The first `Transport` is
     made in `init`, off the audio thread. `.stop` → no new events; sounding voices ring out.
   - Choke: starting `.closedHat` or `.pedalHat` fades any `.openHat` voice to 0 over 5 ms (240 frames at 48 kHz).
-  - Voice stealing: when the pool is full, replace the oldest voice.
+  - Voice stealing: when the pool is full, replace the oldest voice, fading it out over 5 ms in an extra slot (64 of them).
   - `replaceSong` → `transport.update(song:)`; already-scheduled bar plan keeps its timing, hits are re-read from the
     new song for the rest of the current bar (only events with frame ≥ now are scheduled). If the playing box is gone from
     the new song, the rest of its bar comes from the old song, which is retired at the bar line.
@@ -882,7 +882,7 @@ No code. Done when every verification command prints what's listed.
   humanize on), 10 s in 256-frame blocks, including the first block and `.start`, `.queue`, `.setMode`, `replaceSong`
   and `replaceKit` with sinks set → 0. Also decide here how the package is optimised in Debug app builds, so that playing
   from Xcode does not allocate either. *Decided:* `Package.swift` compiles both targets with `-O` in debug builds, and
-  without run-time exclusivity checks in all builds, because those allocate at their first use on each thread.
+  DrumAudio without run-time exclusivity checks in all builds, because those allocate at their first use on each thread.
 - [x] **Step 6: Commit** `"Sample-accurate renderer"`.
 
 ### Task 13: Render bridge and the iOS audio engine

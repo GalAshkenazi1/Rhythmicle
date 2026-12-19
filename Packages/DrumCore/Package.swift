@@ -1,13 +1,15 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// For code that runs on the audio thread, where nothing may allocate memory:
-// - Unoptimised Swift allocates for ordinary generic code, so debug builds are optimised too, the app's included.
-// - Run-time exclusivity checks allocate at their first use on each thread. The checks at compile time stay.
-let realTime: [SwiftSetting] = [
-    .unsafeFlags(["-O"], .when(configuration: .debug)),
-    .unsafeFlags(["-enforce-exclusivity=unchecked"]),
-]
+// Code that runs on the audio thread must not allocate memory. Unoptimised Swift does, even for ordinary generic code, so
+// debug builds are optimised too, the app's included.
+let realTime: [SwiftSetting] = [.unsafeFlags(["-O"], .when(configuration: .debug))]
+
+// Classes used on the audio thread also have to do without run-time exclusivity checks, which allocate at their first use
+// on each thread. The checks at compile time stay. To run the tests once with the run-time checks on (then
+// renderDoesNotAllocate fails, and only that):
+//     ./scripts/test-core.sh -Xswiftc -enforce-exclusivity=checked --scratch-path /tmp/exclusivity
+let audioThreadClasses: [SwiftSetting] = [.unsafeFlags(["-enforce-exclusivity=unchecked"])]
 
 let package = Package(
     name: "DrumCore",
@@ -18,7 +20,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "DrumCore", resources: [.process("Presets/Resources")], swiftSettings: realTime),
-        .target(name: "DrumAudio", dependencies: ["DrumCore"], swiftSettings: realTime),
+        .target(name: "DrumAudio", dependencies: ["DrumCore"], swiftSettings: realTime + audioThreadClasses),
         .testTarget(name: "DrumCoreTests", dependencies: ["DrumCore"]),
         .testTarget(name: "DrumAudioTests", dependencies: ["DrumAudio", "DrumCore"]),
     ]

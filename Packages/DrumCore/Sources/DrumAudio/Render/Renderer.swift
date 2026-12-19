@@ -21,7 +21,7 @@ public enum TransportCommand: Sendable {
 /// than 1,024 hits (a valid one has at most 256).
 ///
 /// Each bar's frames are counted from the bar's own start, so rounding never adds up, and the result does not depend on
-/// how the time is cut into blocks.
+/// how the time is cut into blocks. (Only when the retire sinks get something can depend on that.)
 ///
 /// There is no limiter: the output is the plain sum of all voices and can exceed ±1. Whoever uses it has to leave
 /// headroom or limit it.
@@ -300,6 +300,8 @@ public final class Renderer {
     }
 
     private func play(_ event: ScheduledEvent) {
+        // Here, not only at the end of a block, so that a waiting kit takes over with the same hit in any block size.
+        releaseSilentKits()
         if event.voice == .closedHat || event.voice == .pedalHat { voices.chokeOpenHats() }
         // A missing sound must not push a sounding one out of the pool.
         guard let sample = kit.sample(for: event.voice), !sample.frames.isEmpty else { return }

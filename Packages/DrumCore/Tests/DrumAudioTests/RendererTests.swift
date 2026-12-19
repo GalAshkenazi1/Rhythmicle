@@ -170,6 +170,16 @@ import Testing
         #expect(onsets(x) == [0, 10_000, 58_000])
     }
 
+    @Test func startWhilePlayingForgetsTheQueuedBox() {
+        let a = Box("A", [Ring(.kick, 2, [0])]), b = Box("B", [Ring(.snare, 2, [0])])
+        let r = playing(Song([a, b]))
+        _ = renderFrames(r, total: 1_000, block: 500)
+        r.handle(.queue(b.id))
+        r.handle(.start)
+        #expect(voices(r, bars: 2) == [.kick, .kick])
+        #expect(r.position.boxID == a.id && r.position.queuedBoxID == nil)
+    }
+
     @Test func stopResetsTheTrainerAndKeepsTheBox() {
         let boxes = [Box("A", [Ring(.kick, 1, [0])]), Box("B", [Ring(.snare, 2, [0])])]
         let r = playing(Song(boxes, trainer: TempoTrainer(isOn: true, stepBPM: 10, everyLoops: 1, targetBPM: 200)))
@@ -257,6 +267,45 @@ import Testing
         #expect(onsets(renderFrames(r, total: 30_000, block: 500)) == [15_000])
     }
 
+    @Test func aPlayedHitMergedWithAnUnplayedOneStillPlays() {
+        var song = Song([Box("A", [Ring(.kick, 16, [5, 6])])])
+        let r = playing(song)
+        var x = renderFrames(r, total: 31_000, block: 500)      // step 5 played at 30_000, step 6 is due at 36_000
+        song.boxes[0].rings[0].setStepCount(8)                  // both are step 3 now, at 36_000
+        #expect(song.boxes[0].rings[0].hits.map(\.step) == [3])
+        r.replaceSong(song)
+        x += renderFrames(r, total: 65_000, block: 500)
+        #expect(onsets(x) == [30_000, 36_000])
+    }
+
+    @Test func playedHitsAreRememberedWhileTheirBoxIsDeleted() {
+        let a = Box("A", [Ring(.snare, 8, []), Ring(.kick, 8, [1, 3])]), b = Box("B", [Ring(.snare, 8, [])])
+        var song = Song([a, b])
+        let r = playing(song)
+        var x = renderFrames(r, total: 10_000, block: 500)
+        song.boxes = [b]
+        r.replaceSong(song)
+        x += renderFrames(r, total: 2_500, block: 500)          // step 1 plays at 12_000, from the old song
+        song.boxes = [a, b]
+        song.boxes[0].rings.swapAt(0, 1)
+        song.boxes[0].feel.swing = 0.75                         // moves it to 18_000, and step 3 to 42_000
+        r.replaceSong(song)
+        x += renderFrames(r, total: 83_500, block: 500)
+        #expect(onsets(x) == [12_000, 42_000])
+    }
+
+    @Test func ringsThatShareAnIDKeepTheirOwnHits() {
+        let kick = Ring(.kick, 8, [1])
+        let twin = Ring(id: kick.id, voice: .snare, stepCount: 4, hits: [Hit(step: 1)])
+        var song = Song([Box("A", [kick, twin])])
+        let r = playing(song)
+        var x = renderFrames(r, total: 13_000, block: 500)      // the kick played at 12_000
+        song.boxes[0].feel.swing = 0.75                         // moves the kick to 18_000 and the snare to 36_000
+        r.replaceSong(song)
+        x += renderFrames(r, total: 83_000, block: 500)
+        #expect(onsets(x) == [12_000, 36_000])
+    }
+
     @Test func hitsMovedBeforeNowAreNotPlayedLate() {
         var song = Song([Box("A", [Ring(.kick, 16, [8])])])
         let r = playing(song)
@@ -314,14 +363,56 @@ import Testing
         #expect(onsets(renderFrames(r, total: 90_000, block: 512)) == Array(0..<48_000))
     }
 
+    @Test func aSecondChokeDoesNotProlongTheFade() {
+        // The pedal comes 120 frames after the closed hat, in the middle of the fade.
+        let pedal = Ring(voice: .pedalHat, stepCount: 16, hits: [Hit(step: 2, offset: 0.02)])
+        let r = playing(Song([Box("A", [Ring(.openHat, 16, [0]), Ring(.closedHat, 16, [2]), pedal])]),
+                        kit: .long(.openHat, 0.5, seconds: 1))
+        let x = renderFrames(r, total: 48_000, block: 512)
+        #expect(x[12_120] > 1 && onsets(x).last == 12_239)
+    }
+
+    @Test func aHitWithoutASampleTakesNoVoice() {
+        let ride = SampleBuffer(frames: Array(repeating: 0.5, count: 48_000), sampleRate: 48_000)
+        let empty = SampleBuffer(frames: [], sampleRate: 48_000)
+        for samples in [[VoiceRole.ride: ride], [.ride: ride, .kick: empty]] {
+            let kit = ResolvedKit(Kit(id: "gaps", name: "Gaps", samples: samples), fallback: nil, sampleRate: 48_000)
+            let r = playing(Song([Box("A", [Ring(.ride, 16, [0]), Ring(.kick, 16, [2])])]), kit: kit, maxVoices: 1)
+            #expect(renderFrames(r, total: 48_000, block: 512).allSatisfy { $0 == 0.5 })
+        }
+    }
+
+    @Test func aStolenVoiceFadesInsteadOfClicking() {
+        // The kick that takes the only voice is far too quiet to hide a click.
+        let box = Box("A", [Ring(.ride, 16, [0]), Ring(.kick, 16, [1], velocity: 0.05)])
+        let r = playing(Song([box]), kit: .long(.ride, 1, seconds: 1), maxVoices: 1)
+        let x = renderFrames(r, total: 48_000, block: 512)
+        let jumps = zip(x, x.dropFirst()).map { abs($1 - $0) }
+        #expect(jumps.max()! < 0.01)
+        #expect(x[5_999] == 1 && x[6_000] == 1.0025)            // the kick is on time, on top of the fading ride
+        #expect(onsets(x).last == 6_239)
+    }
+
+    @Test func thePoolNeverHoldsMoreThanItsFixedNumberOfVoices() {
+        var pool = VoicePool(capacity: 3, fadeLength: 240)
+        let kit = ResolvedKit.constant(0.5, frames: 1_000)
+        for _ in 0..<1_000 { pool.start(.kick, gain: 1) }
+        #expect(pool.count == 3 + VoicePool.fadingVoices)
+        var out = [Float](repeating: 0, count: 240)
+        pool.mix(frames: 240, into: &out, kit: kit, previousKit: nil)
+        #expect(pool.count == 3)
+        #expect(out[0] == 0.5 * Float(3 + VoicePool.fadingVoices))
+    }
+
     @Test func aFullPoolReplacesTheOldestVoice() {
         // Three long sounds of different loudness in a pool of two.
         let velocities = [1.0, 0.5, 0.25]
         let ring = Ring(voice: .ride, stepCount: 16, hits: velocities.enumerated().map { Hit(step: $0, velocity: $1) })
         let r = playing(Song([Box("A", [ring])]), kit: .long(.ride, 1, seconds: 1), maxVoices: 2)
         let x = renderFrames(r, total: 96_000, block: 512)
-        #expect([0, 6_000, 12_000, 53_999, 54_000, 59_999, 60_000].map { x[$0] }
-            == [1, 1.25, 0.3125, 0.3125, 0.0625, 0.0625, 0])
+        // The first one is still at full strength on frame 12_000, and gone 240 frames later.
+        #expect([0, 6_000, 12_000, 12_120, 12_240, 53_999, 54_000, 59_999, 60_000].map { x[$0] }
+            == [1, 1.25, 1.3125, 0.8125, 0.3125, 0.3125, 0.0625, 0.0625, 0])
     }
 
     // MARK: Kits
@@ -356,6 +447,20 @@ import Testing
             == [0.125, 0.375, 0.375, 0.25, 0.25, 0, 1])
         #expect(retired == [0.5, 0.125, 0.25])
         #expect(r.canReplaceKit)
+    }
+
+    @Test func aWaitingKitTakesOverAtTheSameHitInAnyBlockSize() {
+        func render(block: Int) -> [Float] {
+            let r = playing(Song([Box("A", [Ring(.kick, 16, Array(0..<16))])]), kit: .constant(0.125, frames: 10_000))
+            var x = renderFrames(r, total: 1_000, block: block)
+            r.replaceKit(.constant(0.25, frames: 10_000))
+            x += renderFrames(r, total: 6_000, block: block)
+            r.replaceKit(.constant(0.5, frames: 10))            // waits until frame 10_000, for the hit on 12_000
+            return x + renderFrames(r, total: 40_000, block: block)
+        }
+        let reference = render(block: 1)
+        #expect(reference[12_000] == 0.25 + 0.5)
+        for block in [64, 4096, 40_000] { expectSame(render(block: block), reference, "\(block)") }
     }
 
     @Test func aKitAtAnotherSampleRateIsRefused() {
@@ -496,6 +601,28 @@ import Testing
         #expect(onsets(renderFrames(r, total: 48_000, block: 48_000)) == [0, 24_000])
     }
 
+    @Test func blocksLongerThanTheMaximumAreSplit() {
+        let box = Box("A", feel: Feel(swing: 0.6, humanizeTiming: 1),
+                      [Ring(.kick, 16, Array(0..<16)), Ring(.snare, 5, [0, 3])])
+        func render(maximum: Int) -> (sound: [Float], events: [StartedEvent]) {
+            func renderer() -> Renderer {
+                let r = Renderer(sampleRate: 48_000, song: Song([box]), kit: .constant(0.5, frames: 700),
+                                 maxFramesPerBlock: maximum)
+                r.handle(.start)
+                return r
+            }
+            return (renderFrames(renderer(), total: 200_000, block: 50_000),
+                    startedEvents(renderer(), total: 200_000, block: 50_000))
+        }
+        let whole = render(maximum: 50_000)
+        #expect(whole.events.count > 36)
+        for maximum in [100, 4_097] {
+            let split = render(maximum: maximum)
+            expectSame(split.sound, whole.sound)
+            expectSame(split.events, whole.events)
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func brokenSongsNeitherTrapNorHang() {
         let everyStep = Ring(.kick, 32, Array(0..<32))
         let numbers = [Double.nan, .infinity, -.infinity, 0, -1, 1e300]
@@ -546,7 +673,8 @@ import Testing
             var out: [Float] = []
             for _ in 0..<60 {
                 let box = all.randomElement(using: &random)!
-                switch Int.random(in: 0..<10, using: &random) {
+                switch Int.random(in: 0..<12, using: &random) {
+                case 10, 11: r.replaceKit(.constant(Float.random(in: 0.1...0.5, using: &random), frames: 9_001))
                 case 0: r.handle(.start)
                 case 1: r.handle(.startAt(boxID: box.id, countIn: Bool.random(using: &random)))
                 case 2: r.handle(.stop)

@@ -2,6 +2,10 @@ import DrumCore
 
 /// The sounds that are playing right now, oldest first. All memory is allocated in `init`.
 ///
+/// Up to `capacity` voices sound in full. One more, and the oldest of them is faded out beside the new one, because cutting
+/// it off would click. Voices that are fading, choked hats included, use extra slots, and there is a fixed number of
+/// those too: at most `capacity + fadingVoices` voices are ever mixed.
+///
 /// Belongs to the renderer and runs on the render thread. The order matters: adding floats in another order gives
 /// slightly different sums, and a render must not depend on how it is cut into blocks.
 struct VoicePool: ~Copyable {
@@ -12,31 +16,44 @@ struct VoicePool: ~Copyable {
         var usesPreviousKit = false
         /// The next frame of the sample.
         var position = 0
-        /// Frames until a choked voice is silent; nil if it is not choked.
+        /// Frames until a choked or replaced voice is silent; nil if it sounds in full.
         var fadeLeft: Int?
     }
 
     private let capacity: Int
     private let fadeLength: Int
     private let voices: UnsafeMutablePointer<Voice>
-    private var count = 0
+    private(set) var count = 0
+
+    /// Only more than this many hits within one fade, far denser than music, can still cut a voice off.
+    static let fadingVoices = 64
 
     init(capacity: Int, fadeLength: Int) {
         self.capacity = max(capacity, 1)
         self.fadeLength = max(fadeLength, 1)
-        voices = .allocate(capacity: self.capacity)
+        voices = .allocate(capacity: self.capacity + Self.fadingVoices)
     }
 
     deinit { voices.deallocate() }
 
-    /// Starts a sound of the current kit. If the pool is full the oldest voice is cut off.
+    /// Starts a sound of the current kit, if need be in place of the oldest one that is not fading yet.
     mutating func start(_ role: VoiceRole, gain: Float) {
-        if count == capacity {
-            for index in 1..<count { voices[index - 1] = voices[index] }
-            count -= 1
+        var sounding = 0, oldest = 0
+        for index in (0..<count).reversed() where voices[index].fadeLeft == nil {
+            sounding += 1
+            oldest = index
         }
+        if sounding >= capacity { voices[oldest].fadeLeft = fadeLength }
+        if count == capacity + Self.fadingVoices { removeMostFadedVoice() }
         (voices + count).initialize(to: Voice(role: role, gain: gain))
         count += 1
+    }
+
+    private mutating func removeMostFadedVoice() {
+        var most = 0
+        for index in 1..<count where voices[index].fadeLeft ?? .max < voices[most].fadeLeft ?? .max { most = index }
+        for index in (most + 1)..<count { voices[index - 1] = voices[index] }
+        count -= 1
     }
 
     /// Fades out every open hat that is not fading already.
