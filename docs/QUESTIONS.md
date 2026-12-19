@@ -31,6 +31,7 @@ Then open Rythmicle and check these. Write "ok", or what you heard.
 | Lock the screen while it plays | It keeps playing | |
 | Start music in another app | Rythmicle stops | |
 | Connect Bluetooth headphones while it plays | A short pause, then it carries on in the headphones from the start of the bar | |
+| While it plays, pick another output in Control Center | A pause, then it carries on there. Is the pause short (about 0.2 s) or longer (about 1.5 s)? | |
 | Switch the headphones off | It stops, with no burst from the speaker, until you press play | |
 | Use Siri while it plays | It stops, then may carry on afterwards | |
 | Press stop, wait 10 seconds, press play | It starts straight away | |
