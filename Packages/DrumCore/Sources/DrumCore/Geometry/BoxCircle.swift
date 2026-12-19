@@ -36,26 +36,35 @@ extension Box {
         hitPositions(ring: index).map { layout.point(ring: index, position: $0, stepCount: rings[index].stepCount) }
     }
 
-    /// The step a tap means. Outside the outermost ring that is the nearest step by angle on `outerRing`, or nothing if
-    /// that is nil.
+    /// The step a tap means. Outside the outermost ring that is the nearest one by angle on `outerRing`, or nothing if
+    /// that is nil. A hit may be drawn away from its step, so whichever lies nearer counts: the step, or a hit.
     public func target(at p: CGPoint, layout: CircleLayout, outerRing: Int?) -> StepTarget? {
         if let found = layout.hitTest(p, stepCounts: rings.map(\.stepCount)) {
-            // A hit may be drawn away from its step, so whichever lies nearer counts: the step, or a hit.
-            let ring = rings[found.ring]
-            func distance(_ position: Double) -> CGFloat {
-                let point = layout.point(ring: found.ring, position: position, stepCount: ring.stepCount)
-                return hypot(point.x - p.x, point.y - p.y)
-            }
-            var step = found.step
-            var nearest = distance(ring.hit(at: step).map { position(of: $0, in: ring) } ?? Double(step))
-            for hit in ring.hits {
-                let distance = distance(position(of: hit, in: ring))
-                if distance < nearest { (step, nearest) = (hit.step, distance) }
-            }
-            return StepTarget(ring: found.ring, step: step)
+            return StepTarget(ring: found.ring, step: nearestStep(to: p, from: found.step, ring: found.ring, layout: layout))
         }
-        guard let outerRing, rings.indices.contains(outerRing) else { return nil }
-        return layout.stepOutside(p, stepCount: rings[outerRing].stepCount).map { StepTarget(ring: outerRing, step: $0) }
+        guard let outerRing, rings.indices.contains(outerRing),
+              let step = layout.stepOutside(p, stepCount: rings[outerRing].stepCount) else { return nil }
+        // The place at the same angle on that ring.
+        let scale = layout.radius(forRing: outerRing) / hypot(p.x - layout.center.x, p.y - layout.center.y)
+        let onRing = CGPoint(x: layout.center.x + scale * (p.x - layout.center.x),
+                             y: layout.center.y + scale * (p.y - layout.center.y))
+        return StepTarget(ring: outerRing, step: nearestStep(to: onRing, from: step, ring: outerRing, layout: layout))
+    }
+
+    /// - Parameter step: The nearest one if every hit were on its step.
+    private func nearestStep(to p: CGPoint, from step: Int, ring index: Int, layout: CircleLayout) -> Int {
+        let ring = rings[index]
+        func distance(_ position: Double) -> CGFloat {
+            let point = layout.point(ring: index, position: position, stepCount: ring.stepCount)
+            return hypot(point.x - p.x, point.y - p.y)
+        }
+        var step = step
+        var nearest = distance(ring.hit(at: step).map { position(of: $0, in: ring) } ?? Double(step))
+        for hit in ring.hits {
+            let distance = distance(position(of: hit, in: ring))
+            if distance < nearest { (step, nearest) = (hit.step, distance) }
+        }
+        return step
     }
 
     private func position(of hit: Hit, in ring: Ring) -> Double {

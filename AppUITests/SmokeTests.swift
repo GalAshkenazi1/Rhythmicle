@@ -21,7 +21,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(element("Circle ring 1", in: app).isHittable, "The circle")
         let boxes = app.buttons["Boxes"].firstMatch
         XCTAssertFalse(boxes.exists && boxes.isHittable, "The sidebar starts closed")
-        XCTAssertFalse(app.buttons["Add ring"].exists, "The inspector starts closed")
+        XCTAssertFalse(app.buttons["Add ring"].exists, "The rings start closed")
         XCTAssertEqual(element("Circle ring 1", in: app).frame.midX, app.windows.firstMatch.frame.midX, accuracy: 1)
 
         let toggle = app.buttons["Show Sidebar"].firstMatch
@@ -30,50 +30,60 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(boxes.waitForExistence(timeout: 5) && boxes.isHittable, "Boxes")
     }
 
-    /// Whatever the layout was when the app was last open, and after turning the iPad.
+    /// The rings start open in landscape and closed in portrait. What the user chooses instead is kept for each of the
+    /// two, also when the app is left or closed.
     @MainActor
-    func testInspectorFollowsTheOrientation() {
-        let orientations: [UIDeviceOrientation] = [.portrait, .portrait, .landscapeLeft, .landscapeLeft, .portrait]
-        for (index, orientation) in orientations.enumerated() {
-            let app = launch(in: orientation, screenshot: "launch \(index + 1)")
-            if orientation.isLandscape {
-                checkInspectorIsOpen(in: app)
-            } else {
-                checkInspectorIsClosed(in: app)
-                // Left open, so that the next launch finds it like that.
-                app.buttons["Show rings"].tap()
-                checkInspectorIsOpen(in: app)
-            }
-            if index == 0 {
-                app.buttons["Show rings"].tap()
-                checkInspectorIsClosed(in: app)
-                XCUIDevice.shared.orientation = .landscapeLeft
-                checkInspectorIsOpen(in: app)
-                XCUIDevice.shared.orientation = .portrait
-                checkInspectorIsClosed(in: app)
-                app.buttons["Show rings"].tap()
-            }
-            // The system remembers the layout when the app leaves the screen.
-            if index.isMultiple(of: 2) { XCUIDevice.shared.press(.home) }
-            app.terminate()
-        }
+    func testRingsStayAsTheUserLeftThem() {
+        var app = launch(in: .portrait, screenshot: "rings, first launch")
+        checkRingsAreClosed(in: app)
+        app.buttons["Show rings"].tap()
+        checkRingsAreOpen(in: app)
+        attachScreenshot("rings, portrait, open")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        checkRingsAreOpen(in: app)
+        app.buttons["Show rings"].tap()
+        checkRingsAreClosed(in: app)
+        attachScreenshot("rings, landscape, closed")
+        XCUIDevice.shared.orientation = .portrait
+        checkRingsAreOpen(in: app)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        checkRingsAreClosed(in: app)
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        checkRingsAreClosed(in: app)
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+        app = launch(in: .landscapeLeft, screenshot: "rings, landscape, second launch", arguments: ["-uitest-keep"])
+        checkRingsAreClosed(in: app)
+        app.terminate()
+        app = launch(in: .portrait, screenshot: "rings, portrait, third launch", arguments: ["-uitest-keep"])
+        checkRingsAreOpen(in: app)
+        let toggle = app.buttons["Show Sidebar"].firstMatch
+        XCTAssertTrue(toggle.exists && toggle.isHittable, "A button opens the sidebar")
+        app.buttons["Show rings"].tap()
+        checkRingsAreClosed(in: app)
     }
 
     @MainActor
-    private func checkInspectorIsClosed(in app: XCUIApplication, line: UInt = #line) {
-        XCTAssertTrue(app.buttons["Add ring"].waitForNonExistence(timeout: 5), "The inspector", line: line)
+    private func checkRingsAreClosed(in app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(app.buttons["Add ring"].waitForNonExistence(timeout: 5), "The rings", line: line)
         sleep(1)
-        XCTAssertEqual(element("Circle ring 1", in: app).frame.midX, app.windows.firstMatch.frame.midX, accuracy: 1,
+        // The transport is as wide as the space there is.
+        let right = app.windows.firstMatch.frame.maxX, left = app.buttons["Play"].frame.minX - 24
+        XCTAssertEqual(app.buttons["Next step"].frame.maxX, right - 28, accuracy: 4, "Nothing beside the circle", line: line)
+        XCTAssertEqual(element("Circle ring 1", in: app).frame.midX, (left + right) / 2, accuracy: 1,
                        "The circle has the full width", line: line)
     }
 
     @MainActor
-    private func checkInspectorIsOpen(in app: XCUIApplication, line: UInt = #line) {
-        XCTAssertTrue(app.buttons["Add ring"].waitForExistence(timeout: 5), "The inspector", line: line)
+    private func checkRingsAreOpen(in app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(app.buttons["Add ring"].waitForExistence(timeout: 5), "The rings", line: line)
         sleep(1)
         let next = app.buttons["Next step"], lane = element("Lane 1", in: app)
         XCTAssertTrue(next.isHittable, "The step buttons", line: line)
-        XCTAssertLessThan(next.frame.maxX, lane.frame.minX, "The inspector covers the circle", line: line)
+        XCTAssertLessThan(next.frame.maxX, lane.frame.minX, "The rings cover the circle", line: line)
     }
 
     @MainActor
@@ -136,6 +146,47 @@ final class SmokeTests: XCTestCase {
         XCTAssertFalse(app.buttons["Done"].exists, "The wheel stays closed")
         tempo.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "A tap opens it")
+    }
+
+    /// The system takes the finger away in the middle of a drag, so the drag never ends. The next one starts afresh.
+    @MainActor
+    func testTempoDragAfterOneThatWasBrokenOff() {
+        let app = launch(in: .portrait, screenshot: "blank", arguments: ["-uitest-blank-song"])
+        let tempo = app.buttons["Tempo"]
+        func at(_ x: CGFloat) -> XCUICoordinate {
+            tempo.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).withOffset(CGVector(dx: x, dy: 0))
+        }
+        // Another app comes to the front. The home button is refused during a drag.
+        let interruption = Timer(timeInterval: 2.5, repeats: false) { _ in
+            MainActor.assumeIsolated { XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate() }
+        }
+        RunLoop.main.add(interruption, forMode: .common)
+        at(0).press(forDuration: 0.05, thenDragTo: at(60), withVelocity: .default, thenHoldForDuration: 5)
+        XCTAssertNotEqual(app.state, .runningForeground, "The drag was not broken off")
+        app.activate()
+        XCTAssertTrue(tempo.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(value(of: tempo), "100 BPM", "There was no drag")
+
+        tempo.tap()
+        app.pickerWheels.firstMatch.adjust(toPickerWheelValue: "200")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(value(of: tempo), "200 BPM")
+        at(0).press(forDuration: 0.05, thenDragTo: at(30))
+        let bpm = Int(value(of: tempo).prefix { $0.isNumber }) ?? 0
+        XCTAssertTrue((201...206).contains(bpm), "\(bpm) BPM")
+    }
+
+    /// It repeats, and does not open the lane's menu, which a long press anywhere else on the lane does.
+    @MainActor
+    func testHoldingFewerSteps() {
+        let app = launch(in: .landscapeLeft, screenshot: "blank, landscape", arguments: ["-uitest-blank-song"])
+        element("Lane 2", in: app).buttons["Fewer steps"].press(forDuration: 2)
+        let menuOpens = app.buttons["Delete ring"].waitForExistence(timeout: 2)
+        attachScreenshot("held minus")
+        XCTAssertFalse(menuOpens, "The menu")
+        let snare = value(of: element("Circle ring 2", in: app))
+        XCTAssertFalse(snare.contains("16 steps") || snare.contains("15 steps"), snare)
     }
 
     @MainActor
@@ -213,7 +264,8 @@ final class SmokeTests: XCTestCase {
                         arguments: [String] = []) -> XCUIApplication {
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
-        app.launchArguments = arguments
+        // Never the user's songs and settings.
+        app.launchArguments = ["-uitest"] + arguments
         app.launch()
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10), "Play")
         let window = app.windows.firstMatch.frame

@@ -128,6 +128,13 @@ extension EngineController: EngineControlling {}
                         heard: position.heard(at: ProcessInfo.processInfo.systemUptime, latency: latencyModel.total))
     }
 
+    /// "BPM", or why nothing is heard yet.
+    var playbackCaption: String {
+        let playback = playback
+        if isPlaying, !playback.position.isPlaying { return "Getting ready" }
+        return playback.heard?.isCountIn == true ? "Count-in" : "BPM"
+    }
+
     /// In Jam mode the box on screen is the one that starts. In Chain mode that would keep the chain from ever starting
     /// at its top, so there only a box tapped while stopped counts, which the engine knows already.
     func play() {
@@ -199,7 +206,7 @@ extension EngineController: EngineControlling {}
 
     // MARK: Rings
 
-    var canAddRing: Bool { box.rings.count < 8 }
+    var canAddRing: Bool { box.rings.count < Limits.maxRings }
 
     func addRing(voice: VoiceRole) {
         guard canAddRing else { return }

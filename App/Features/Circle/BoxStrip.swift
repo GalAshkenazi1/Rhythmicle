@@ -5,6 +5,8 @@ import SwiftUI
 struct BoxStrip: View {
     let model: AppModel
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let boxes = model.song.boxes, shown = model.selectedBoxID, isPlaying = model.isPlaying
         ScrollViewReader { scroll in
@@ -22,7 +24,9 @@ struct BoxStrip: View {
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .onChange(of: shown) { _, id in withAnimation(.easeOut(duration: 0.15)) { scroll.scrollTo(id) } }
+            .onChange(of: shown) { _, id in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { scroll.scrollTo(id) }
+            }
         }
     }
 }

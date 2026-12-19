@@ -162,7 +162,7 @@ Circle drawing rules (from the video):
 - Background: radial gradient from the box tint at the centre to the ground colour at the edges.
 
 **iPad** (primary): `NavigationSplitView` — sidebar with a **Boxes / Library** switch at the top, the circle large in the
-centre with the title above it and the box strip and transport row below it, and a trailing inspector with the ring
+centre with the title above it and the box strip and transport row below it, and a trailing column with the ring
 lanes. The Tap pad opens from the toolbar as a large sheet. All orientations.
 **iPhone, and narrow iPad windows** (compact width): `TabView` with four tabs (Circle, Boxes, Tap pad, Library) and
 the ring lanes under the circle, as in the mock-ups. iPhone is portrait only.
@@ -171,7 +171,7 @@ Touch targets ≥ 44 pt on iPad and iPhone. The mock-ups are drawn phone-sized: 
 components, not their tab bar or single-column layout.
 
 1. **Circle** (editor): song/box title (big display name + genre subtitle), kit + save buttons; concentric rings (outermost = first ring) with step dots,
-   hit dots, polygons and the playhead; ring lanes in the inspector, or below the circle on iPhone (colour, name, hit count, − steps +, mute; tap = select,
+   hit dots, polygons and the playhead; ring lanes in the trailing column, or below the circle on iPhone (colour, name, hit count, − steps +, mute; tap = select,
    long-press = voice picker / solo / delete; "Add ring"); transport row (play/stop, BPM, meter, Feel sheet with
    swing + humanize), and a **box strip**: a row of mini-circle thumbnails of the song's boxes (as along the bottom
    of the video) — tap one to queue it while playing, or select it while stopped (that keeps Jam or Chain mode). Tap a step on a ring = toggle hit. **Velocity mode** toggle: drag up/down on a hit to change

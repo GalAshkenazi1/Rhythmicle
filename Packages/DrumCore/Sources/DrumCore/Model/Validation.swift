@@ -1,20 +1,20 @@
 import Foundation
 
 /// The ranges from the spec, shared by clamping and validation.
-enum Limits {
-    static let bpm = 30.0...300.0
-    static let stepCount = 2...32
-    static let maxRings = 8
-    static let maxBoxes = 16
-    static let repeats = 1...16
-    static let countInBars = 0...2
-    static let velocity = 0.05...1.0
-    static let offset = -0.5...(0.5.nextDown)
-    static let swing = 0.5...0.75
-    static let humanize = 0.0...1.0
-    static let trainerStepBPM = 1.0...10.0
-    static let trainerLoops = 1...32
-    static let meterBeats = 1...32
+public enum Limits {
+    public static let bpm = 30.0...300.0
+    public static let stepCount = 2...32
+    public static let maxRings = 8
+    public static let maxBoxes = 16
+    public static let repeats = 1...16
+    public static let countInBars = 0...2
+    public static let velocity = 0.05...1.0
+    public static let offset = -0.5...(0.5.nextDown)
+    public static let swing = 0.5...0.75
+    public static let humanize = 0.0...1.0
+    public static let trainerStepBPM = 1.0...10.0
+    public static let trainerLoops = 1...32
+    public static let meterBeats = 1...32
 }
 
 extension Comparable {

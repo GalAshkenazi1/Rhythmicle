@@ -32,7 +32,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Rythmicle
+        CFBundleDisplayName: Rhythmicle
         CFBundleShortVersionString: "0.1.0"
         UIBackgroundModes: [audio]
         UILaunchScreen: {}

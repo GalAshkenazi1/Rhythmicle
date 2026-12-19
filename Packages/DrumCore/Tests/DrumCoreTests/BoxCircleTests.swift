@@ -79,6 +79,21 @@ import Testing
         #expect(box.target(at: layout.center, layout: layout, outerRing: 0) == nil)
     }
 
+    /// Beside the circle the same rule counts as on the ring: the nearest by angle, be it a step or a hit off its step.
+    @Test func aTapOutsideMeansTheSwungHit() {
+        let swung = box([ring([]), ring([1], steps: 8)], swing: 0.75)
+        let layout = CircleLayout(size: size, ringCount: 2)
+        func tap(_ position: Double, in box: Box) -> Int? {
+            let onRing = layout.point(ring: 0, position: position, stepCount: 8)
+            let outside = CGPoint(x: 300 + 1.15 * (onRing.x - 300), y: 300 + 1.15 * (onRing.y - 300))
+            return box.target(at: outside, layout: layout, outerRing: 1)?.step
+        }
+        #expect([0.4, 1, 1.5, 1.6, 1.9].map { tap($0, in: swung) } == [0, 1, 1, 1, 2])
+        // Early, across 12 o'clock.
+        let early = box([ring([]), Ring(voice: .kick, stepCount: 8, hits: [Hit(step: 0, offset: -0.4)])])
+        #expect([7.2, 7.4, 7.6, 0].map { tap($0, in: early) } == [7, 0, 0, 0])
+    }
+
     // MARK: Audible rings
 
     @Test func audibleRingsAreTheOnesThatSound() {

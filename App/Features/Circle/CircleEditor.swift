@@ -6,8 +6,14 @@ struct CircleEditor: View {
     let model: AppModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Told apart by where it began, because a drag that the system breaks off has no end.
-    @State private var drag: (start: CGPoint, hit: AppModel.HitDrag?)?
+    private struct VelocityDragState {
+        /// Nil if the drag did not begin on a hit, or not in velocity mode.
+        var hit: AppModel.HitDrag?
+    }
+
+    @State private var drag: VelocityDragState?
+    /// The system may break a drag off. Then it has no end, but this still becomes false.
+    @GestureState private var isDragging = false
 
     var body: some View {
         let box = model.box
@@ -18,6 +24,7 @@ struct CircleEditor: View {
                 // Only one of the two can happen. The drag also takes part outside velocity mode, so that a finger that
                 // slides does not toggle anything.
                 .gesture(velocityDrag(layout).exclusively(before: tap(layout)))
+                .onChange(of: isDragging) { if !isDragging { drag = nil } }
                 .accessibilityChildren { rings(of: box, layout: layout) }
         }
     }
@@ -44,13 +51,12 @@ struct CircleEditor: View {
 
     private func velocityDrag(_ layout: CircleLayout) -> some Gesture {
         DragGesture(minimumDistance: 10)
+            .updating($isDragging) { _, isDragging, _ in isDragging = true }
             .onChanged { value in
-                if drag?.start != value.startLocation {
-                    drag = (value.startLocation, model.velocityDrag(from: value.startLocation, layout: layout))
-                }
-                if let hit = drag?.hit { model.drag(hit, verticalTravel: value.translation.height) }
+                let drag = drag ?? VelocityDragState(hit: model.velocityDrag(from: value.startLocation, layout: layout))
+                self.drag = drag
+                if let hit = drag.hit { model.drag(hit, verticalTravel: value.translation.height) }
             }
-            .onEnded { _ in drag = nil }
     }
 
     /// For VoiceOver: one element per ring. Swiping up and down moves the step cursor, a double tap toggles the step.

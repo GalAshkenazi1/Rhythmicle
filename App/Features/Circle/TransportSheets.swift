@@ -8,9 +8,9 @@ struct FeelSheet: View {
     var body: some View {
         SheetFrame(title: "Feel") {
             VStack(spacing: 16) {
-                row("Swing", \.swing, in: 0.5...0.75)
-                row("Humanize timing", \.humanizeTiming, in: 0...1)
-                row("Humanize velocity", \.humanizeVelocity, in: 0...1)
+                row("Swing", \.swing, in: Limits.swing)
+                row("Humanize timing", \.humanizeTiming, in: Limits.humanize)
+                row("Humanize velocity", \.humanizeVelocity, in: Limits.humanize)
             }
         }
     }
@@ -43,7 +43,7 @@ struct MeterSheet: View {
         SheetFrame(title: "Meter") {
             HStack(spacing: 8) {
                 Picker("Beats", selection: part(\.beats)) {
-                    ForEach(1...32, id: \.self) { Text("\($0)").tag($0) }
+                    ForEach(Limits.meterBeats, id: \.self) { Text("\($0)").tag($0) }
                 }
                 Text("/").accessibilityHidden(true)
                 Picker("Unit", selection: part(\.unit)) {
@@ -69,7 +69,7 @@ struct TempoSheet: View {
     var body: some View {
         SheetFrame(title: "Tempo") {
             Picker("BPM", selection: Binding { Int(model.bpm.rounded()) } set: { model.setBPM(Double($0)) }) {
-                ForEach(30...300, id: \.self) { Text("\($0)").tag($0) }
+                ForEach(Int(Limits.bpm.lowerBound)...Int(Limits.bpm.upperBound), id: \.self) { Text("\($0)").tag($0) }
             }
             .numberWheel()
         }

@@ -449,7 +449,7 @@ import Testing
         engine.select(boxID: b.id)
         monitor.failures = 1
         engine.play()
-        #expect(engine.problem != nil)
+        #expect(engine.problem?.hasPrefix("Rhythmicle couldn't start the sound.") == true)
         engine.play()
         await wait("plays") { engine.currentPosition().isPlaying }
         #expect(engine.currentPosition().boxID == b.id)
@@ -487,6 +487,48 @@ import Testing
         await wait("plays") { engine.currentPosition().isPlaying }
         #expect(engine.currentPosition().boxID == b.id)
         engine.stop()
+    }
+
+    /// Opening a song selects its first box, which need not be the first of its chain.
+    @Test func choosingChainModeStartsAtTheTopOfTheChain() async throws {
+        let engine = controller(backwards)
+        let store = try SongStore(directory: .temporaryDirectory.appending(path: UUID().uuidString))
+        let model = AppModel(store: store, engine: engine, presets: [], song: backwards)
+        engine.setMode(.chain)
+        model.play()
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id && engine.currentPosition().mode == .chain)
+        model.stop()
+
+        // A box tapped after that counts.
+        model.tapBox(a.id)
+        await wait("A is selected") { engine.currentPosition().boxID == a.id }
+        model.play()
+        await wait("plays again") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == a.id && engine.currentPosition().mode == .chain)
+        model.stop()
+    }
+
+    /// The same while the first beat still waits for the kit.
+    @Test func choosingChainModeBeforeTheFirstBeatStartsAtTheTop() async {
+        let engine = controller(backwards, kit: { rate in
+            Thread.sleep(forTimeInterval: 0.5)
+            return Self.kit(1)(rate)
+        })
+        engine.select(boxID: a.id)
+        engine.play()
+        engine.setMode(.chain)
+        #expect(!engine.currentPosition().isPlaying)
+        await wait("plays") { engine.currentPosition().isPlaying }
+        #expect(engine.currentPosition().boxID == b.id)
+        engine.stop()
+    }
+
+    /// Boxes A and B, but its chain begins with B.
+    private var backwards: Song {
+        var song = song()
+        song.chain = [b, a].map { ChainEntry(boxID: $0.id, repeats: 1) }
+        return song
     }
 
     /// Queueing toggles and leaves chain mode; neither may happen to somebody who only looks for a box to start with.

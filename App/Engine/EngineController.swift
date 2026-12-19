@@ -134,7 +134,14 @@ import Observation
         host.bridge.send(.queue(boxID))
     }
 
-    func setMode(_ mode: PlayMode) { host.bridge.send(.setMode(mode)) }
+    /// Choosing chain mode means the chain from its top, so a box selected before that no longer counts.
+    func setMode(_ mode: PlayMode) {
+        if mode == .chain {
+            selectedBoxID = nil
+            if case .startAt(_, countIn: true) = pendingStart { pendingStart = .start }
+        }
+        host.bridge.send(.setMode(mode))
+    }
 
     /// Where playback is, for drawing.
     func currentPosition() -> PlaybackPosition {
@@ -261,7 +268,7 @@ import Observation
     private func fail(_ error: any Error) {
         stop()
         let reason = (error as? EngineError)?.errorDescription ?? "Another app or a call may be using it."
-        problem = "Rythmicle couldn't start the sound. \(reason) Please try again. (Code \((error as NSError).code))"
+        problem = "Rhythmicle couldn't start the sound. \(reason) Please try again. (Code \((error as NSError).code))"
     }
 
     private func updateSession() {

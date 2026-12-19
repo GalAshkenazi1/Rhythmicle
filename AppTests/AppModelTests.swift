@@ -113,6 +113,33 @@ import Testing
         #expect(model.playback.heard == nil)
     }
 
+    @Test func captionSaysWhyNothingIsHeardYet() throws {
+        let model = try model()
+        #expect(model.playbackCaption == "BPM")
+        engine.isReady = false
+        model.play()
+        #expect(model.playbackCaption == "Getting ready")
+        engine.isReady = true
+        engine.isCountingIn = true
+        #expect(model.playbackCaption == "Count-in")
+        engine.isCountingIn = false
+        #expect(model.playbackCaption == "BPM")
+        engine.isReady = false
+        model.stop()
+        #expect(model.playbackCaption == "BPM")
+    }
+
+    @Test func aProblemIsShownUntilPlayWorks() throws {
+        let model = try model()
+        #expect(model.problem == nil)
+        engine.nextProblem = "No sound"
+        model.play()
+        #expect(model.problem == "No sound" && !model.isPlaying)
+        #expect(model.playbackCaption == "BPM", "It is not getting ready")
+        model.play()
+        #expect(model.problem == nil && model.isPlaying)
+    }
+
     @Test func latencyDelaysWhatIsHeard() throws {
         let model = try model()
         model.play()
@@ -317,12 +344,19 @@ import Testing
     var latency = (output: 0.0, ioBuffer: 0.0)
     var mixWithOthers = false
     private(set) var isPlaying = false
-    private(set) var problem: String?
+    var problem: String?
+    /// Makes the next `play` fail.
+    var nextProblem: String?
+    /// False while the kit is still on its way.
+    var isReady = true
+    var isCountingIn = false
     private var boxID: UUID?
     private var queuedBoxID: UUID?
 
     func play() {
         calls.append(.play)
+        problem = nextProblem.take()
+        guard problem == nil else { return }
         isPlaying = true
         startedAt = ProcessInfo.processInfo.systemUptime
     }
@@ -357,13 +391,13 @@ import Testing
 
     /// In its first bar, with blocks that have just gone out.
     func currentPosition() -> PlaybackPosition {
-        guard isPlaying, let boxID, let song = songs.last else {
+        guard isPlaying, isReady, let boxID, let song = songs.last else {
             var position = PlaybackPosition.stopped
             position.mode = mode
             return position
         }
         return PlaybackPosition(isPlaying: true, absoluteBeat: 0, barStartBeat: 0, barLengthBeats: 4, bpm: song.bpm,
-                                boxID: boxID, queuedBoxID: queuedBoxID, isCountIn: false, hostTimeSeconds: startedAt,
+                                boxID: boxID, queuedBoxID: queuedBoxID, isCountIn: isCountingIn, hostTimeSeconds: startedAt,
                                 mode: mode)
     }
 }

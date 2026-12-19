@@ -13,6 +13,8 @@ struct TransportBar: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var sheet: Sheet?
     @State private var tempoDrag: TempoDrag?
+    /// The system may break a drag off. Then it has no end, but this still becomes false.
+    @GestureState private var isDraggingTempo = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -67,12 +69,13 @@ struct TransportBar: View {
         .buttonStyle(PressStyle())
         .highPriorityGesture(
             DragGesture(minimumDistance: 8)
+                .updating($isDraggingTempo) { _, isDragging, _ in isDragging = true }
                 .onChanged { value in
                     let drag = tempoDrag ?? TempoDrag(start: model.bpm)
                     tempoDrag = drag
                     model.setBPM(drag.bpm(horizontalTravel: value.translation.width))
-                }
-                .onEnded { _ in tempoDrag = nil })
+                })
+        .onChange(of: isDraggingTempo) { if !isDraggingTempo { tempoDrag = nil } }
         .accessibilityLabel("Tempo")
         .accessibilityValue("\(Int(model.bpm.rounded())) BPM")
         .accessibilityAdjustableAction { model.setBPM(model.bpm + ($0 == .increment ? 1 : -1)) }
@@ -115,16 +118,14 @@ struct TransportBar: View {
     }
 }
 
-/// "BPM", or why nothing is heard yet. The position has to be asked for, so while playing this looks ten times a second.
+/// The position has to be asked for, so while playing this looks ten times a second.
 private struct PlaybackCaption: View {
     let model: AppModel
 
     var body: some View {
         let isPlaying = model.isPlaying
         TimelineView(.animation(minimumInterval: 0.1, paused: !isPlaying)) { _ in
-            let playback = model.playback
-            Text(isPlaying && !playback.position.isPlaying ? "Getting ready"
-                 : playback.heard?.isCountIn == true ? "Count-in" : "BPM")
+            Text(model.playbackCaption)
                 .accessibilityIdentifier("Playback status")
         }
     }

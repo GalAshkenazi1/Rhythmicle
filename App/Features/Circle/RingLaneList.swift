@@ -48,7 +48,6 @@ private struct RingLane: View {
         .padding(.vertical, 8)
         .modifier(PanelStyle(isSelected: isSelected, border: isSelected ? Theme.color(for: ring.voice) : nil))
         .onTapGesture { model.selectedRingIndex = index }
-        .contextMenu { menu }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("Lane \(index + 1)")
     }
@@ -71,6 +70,8 @@ private struct RingLane: View {
         .opacity(model.box.isAudible(ring: index) ? 1 : 0.6)
         .frame(maxWidth: .infinity, minHeight: Theme.hitSize, alignment: .leading)
         .contentShape(Rectangle())
+        // Not on the whole lane: there a held − or + would open it, instead of repeating.
+        .contextMenu { menu }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(index == model.selectedRingIndex ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.selectedRingIndex = index }
@@ -80,7 +81,7 @@ private struct RingLane: View {
         HStack(spacing: 0) {
             IconButton("Fewer steps", systemImage: "minus") { model.changeStepCount(ofRing: index, by: -1) }
                 .buttonRepeatBehavior(.enabled)
-                .disabled(ring.stepCount <= 2)
+                .disabled(ring.stepCount <= Limits.stepCount.lowerBound)
             Text("\(ring.stepCount)")
                 .bold()
                 .monospacedDigit()
@@ -88,7 +89,7 @@ private struct RingLane: View {
                 .accessibilityLabel("\(ring.stepCount) steps")
             IconButton("More steps", systemImage: "plus") { model.changeStepCount(ofRing: index, by: 1) }
                 .buttonRepeatBehavior(.enabled)
-                .disabled(ring.stepCount >= 32)
+                .disabled(ring.stepCount >= Limits.stepCount.upperBound)
             IconButton(ring.isMuted ? "Unmute" : "Mute", systemImage: ring.isMuted ? "speaker.slash" : "speaker.wave.2") {
                 model.toggleMute(ofRing: index)
             }
