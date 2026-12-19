@@ -1,7 +1,7 @@
-# Rythmicle — Design
+# Rhythmicle — Design
 
 Date: 2026-12-18 · Status: approach A approved; this doc awaits review together with the plan.
-App name **Rythmicle** (the owner's spelling), shown everywhere the user sees a name. The code name stays `DrumCircle` and
+App name **Rhythmicle** (the owner's spelling), shown everywhere the user sees a name. The code name stays `DrumCircle` and
 the bundle ID `com.GalAshk.DrumCircle`.
 
 ## 1. Intent
@@ -125,7 +125,7 @@ Anti-goals (would be a failure even if it "works")
   the output never passes full scale; quieter material stays unchanged in shape. Playback and export use the same stage.
 - Audio session: `.playback`, background audio enabled (keeps playing with screen locked), preferred IO buffer 5 ms,
   option "Mix with other apps" in Settings (off by default). About 5 s after a stop, once every sound has ended, the engine
-  is switched off to save battery, and an app that Rythmicle had interrupted may go on; play starts it again at once.
+  is switched off to save battery, and an app that Rhythmicle had interrupted may go on; play starts it again at once.
 - **Output changes**: when the output in use disappears (headphones unplugged, Bluetooth disconnected), the sound
   stops at once, ringing voices included, so that nothing comes out of the speaker. It stays stopped until the user
   presses play, which starts the current box from its beginning. Any other change (a new
@@ -201,7 +201,7 @@ Saving: autosave 1 s after the last edit, plus explicit "Save as…". Files are 
   Save As… (⇧⌘S), Export… (⌘E), New Window (⌥⌘N, opens on the library), Settings (⌘,).
 - **Audio**: `AVAudioEngine` on the current output device, without `AVAudioSession`; latency is read from the device
   and follows device changes.
-- **MIDI**: the virtual source "Rythmicle" is visible to other apps on the same Mac.
+- **MIDI**: the virtual source "Rhythmicle" is visible to other apps on the same Mac.
 - **Not on Mac**: Ableton Link, background-audio handling.
 
 ## 9. Output
@@ -210,7 +210,7 @@ Saving: autosave 1 s after the last edit, plus explicit "Save as…". Files are 
   rendered offline by the same renderer as playback (bit-identical timing); the last sounds ring out, at least 2 s; shared via share sheet.
 - **MIDI file**: SMF type 1, 960 PPQ, one track per ring + a conductor track (tempo + time-signature per bar),
   channel 10, General MIDI drum notes; ring hits keep swing/offset (rounded to ticks), humanize included.
-- **Live MIDI out** (CoreMIDI): virtual source "Rythmicle", plus sending to chosen destinations (USB, network
+- **Live MIDI out** (CoreMIDI): virtual source "Rhythmicle", plus sending to chosen destinations (USB, network
   session, Bluetooth); note-off 50 ms after note-on; events time-stamped from the render clock. Count-in clicks are
   not sent.
 - **Ableton Link** (optional, last; iPad and iPhone only): tempo and bar phase follow the Link session (quantum = beats in the current

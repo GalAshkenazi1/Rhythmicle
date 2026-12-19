@@ -1,4 +1,4 @@
-# Rythmicle Implementation Plan
+# Rhythmicle Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -971,7 +971,7 @@ No code. Done when every verification command prints what's listed.
 - [x] **Step 5: Implement `EngineController` + `AudioSessionManager`.** Temporary debug button in the Circle area:
   "Play Rock preset" (loads `PresetLibrary` Rock, `apply`, `play`).
 - [ ] **Step 6: Verify on simulator** (XcodeBuildMCP build & run): tap the button, hear the beat; screenshot. Then on
-  the iPad: lock the screen → playback continues; play music in another app → Rythmicle interrupts it (mix off);
+  the iPad: lock the screen → playback continues; play music in another app → Rhythmicle interrupts it (mix off);
   connect Bluetooth headphones while playing → goes on there; switch them off → playback stops. (No wired headphones.)
 - [x] **Step 7: Commit** `"Render bridge and AVAudioEngine wiring"`.
 
@@ -1394,7 +1394,7 @@ No code. Done when every verification command prints what's listed.
       public static func hostTicks(forSeconds s: Double, numer: UInt32, denom: UInt32) -> UInt64   // mach timebase
   }
   @MainActor final class MIDIOut {                             // one per app, both platforms
-      init() throws                                            // client + virtual source "Rythmicle"
+      init() throws                                            // client + virtual source "Rhythmicle"
       func attach(_ bridge: RenderBridge?, outputLatency: Double)   // whose events are sent
       func setEnabled(_ on: Bool)
   }
@@ -1441,7 +1441,7 @@ No code. Done when every verification command prints what's listed.
 - [ ] **Step 6: Run** `./scripts/test-app.sh mac` → FAIL. **Step 7: Implement** the target, monitor, engine split and
   `MIDIOut`. **Step 8: Run** `./scripts/test-app.sh` → PASS on iPad, iPhone and Mac.
 - [ ] **Step 9: Mac check (owner):** Rock plays; switching between speakers and headphones keeps it playing; in
-  GarageBand or Logic, a software-instrument track receives "Rythmicle" and plays in time.
+  GarageBand or Logic, a software-instrument track receives "Rhythmicle" and plays in time.
 - [ ] **Step 10: Commit** `"macOS target, device audio and virtual MIDI source"`.
 
 ### Task 21b: Mac windows
@@ -1732,7 +1732,7 @@ No new code unless a check fails (then fix test-first, in the owning task's file
 - [ ] Mac: space, 1–9, ←/→ and ⇧←/⇧→ work; typing a song name triggers none of them.
 - [ ] Mac: F, J, K, D, L record in time with snap off; a held key records one hit.
 - [ ] Mac: every menu command works, including Export… (⌘E); the exported WAV matches the iPad's.
-- [ ] Mac: GarageBand or Logic plays along from the virtual source "Rythmicle"; switching output device keeps playing;
+- [ ] Mac: GarageBand or Logic plays along from the virtual source "Rhythmicle"; switching output device keeps playing;
   unplugging the one in use stops.
 - [ ] `./scripts/test-core.sh` and `./scripts/test-app.sh` green for iPad, iPhone and Mac; no warnings.
   Commit `"v1 acceptance"` and tag `v1.0`.

@@ -10,10 +10,8 @@ Last updated: 19 December 2026
 | # | Question | Blocking progress? | Needed by |
 |---|---|---|---|
 | 14 | Trust the app on the iPad, then try the sound and the circle | **Yes, for finishing Sessions 2 and 3a.** Not for building | Now |
-| 20 | Where should swung hits sit on the circle? | No | Any time |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
 | 17 | Cut the silence at the start of imported samples? | No | Session 3b |
-| 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
 
 ### 14. Trust the app on the iPad, then try the sound and the circle
 **Blocking progress?** Yes, for finishing Sessions 2 and 3a. Building the next parts carries on.
@@ -23,7 +21,7 @@ The version with sound and the circle screen is installed. It opens with the Roc
 1. On the iPad: Settings → General → VPN & Device Management → your Apple ID → Trust. It needs internet.
 2. So the iPad doesn't disconnect while we're testing: Settings → Display & Brightness → Auto-Lock → Never.
 
-Then open Rythmicle and check these. Write "ok", or what you heard or saw.
+Then open Rhythmicle and check these. Write "ok", or what you heard or saw.
 
 **The sound**
 
@@ -31,13 +29,13 @@ Then open Rythmicle and check these. Write "ok", or what you heard or saw.
 |---|---|---|
 | Press play | One bar of clicks, then a steady beat. No crackle, loud enough, loud hits sound clean | works |
 | Lock the screen while it plays | It keeps playing | works |
-| Start music in another app | Rythmicle stops | |
+| Start music in another app | Rhythmicle stops | |
 | Connect Bluetooth headphones while it plays | A short pause, then it carries on in the headphones from the start of the bar | |
 | While it plays, pick another output in Control Center | A pause, then it carries on there. Is the pause short (about 0.2 s) or longer (about 1.5 s)? | |
 | Switch the headphones off | It stops, with no burst from the speaker, until you press play | |
 | Use Siri while it plays | It stops, then may carry on afterwards | |
 | Press stop, wait 10 seconds, press play. Once on the speaker, once on Bluetooth | It starts straight away | |
-| Play music in another app, press play in Rythmicle, press stop and wait 10 seconds | The music stops for Rythmicle, then may carry on by itself | |
+| Play music in another app, press play in Rhythmicle, press stop and wait 10 seconds | The music stops for Rhythmicle, then may carry on by itself | |
 
 **The circle**
 
@@ -49,18 +47,6 @@ Then open Rythmicle and check these. Write "ok", or what you heard or saw.
 | Turn on Velocity, then drag up and down on a hit | It gets louder and softer, at a comfortable speed | works |
 | Drag left and right on the BPM | The tempo changes at a comfortable speed | works |
 | Hold the iPad upright, open the rings panel, close the app completely and open it again | The panel may slide in, but it's never empty | works |
-
-### 20. Where should swung hits sit on the circle?
-**Blocking progress?** No.
-
-With swing on (under Feel), every second hit sounds a little late. On the circle it could sit:
-
-- **a) Where you hear it (default).** The playhead meets each dot exactly when it sounds, so the spacing looks uneven.
-- **b) On its step.** The spacing looks even, but the sound comes just after the playhead passes the dot.
-
-To see it, open Feel and move the swing up.
-
-**Your answer:** working
 
 ### 16. How do the drum sounds and presets sound?
 **Blocking progress?** No.
@@ -97,16 +83,6 @@ so it would always play late.
 **Default:** a.
 
 **Your answer:**
-
-### 15. Is "Rythmicle" spelled the way you want?
-**Blocking progress?** No.
-
-It's used exactly as you wrote it. The usual spelling of the word is "rhythm", which would give "Rhythmicle".
-
-**Default:** Rhythmicle.
-
-**Your answer:** change to Rhythmicle
-
 
 ## Answered, or not needed now
 
@@ -272,3 +248,25 @@ Tapping another box while the beat plays makes it start at the next bar line. Wh
 Either way, when you press play in Jam mode, the box on the screen is the one that starts.
 
 **Your answer:** ok: a, the box you tapped (19 December).
+
+## 15. Is "Rythmicle" spelled the way you want?
+**Blocking progress?** No.
+
+It's used exactly as you wrote it. The usual spelling of the word is "rhythm", which would give "Rhythmicle".
+
+**Default:** Rhythmicle.
+
+**Your answer:** change to Rhythmicle
+
+
+## 20. Where should swung hits sit on the circle?
+**Blocking progress?** No.
+
+With swing on (under Feel), every second hit sounds a little late. On the circle it could sit:
+
+- **a) Where you hear it (default).** The playhead meets each dot exactly when it sounds, so the spacing looks uneven.
+- **b) On its step.** The spacing looks even, but the sound comes just after the playhead passes the dot.
+
+To see it, open Feel and move the swing up.
+
+**Your answer:** working (19 December), so a stays.
