@@ -118,6 +118,8 @@ Anti-goals (would be a failure even if it "works")
   01", "Toms/Low 1"). Loops are left out. Missing roles fall back to the Synth kit.
   Suggested source for real kits: any CC0 pack (owner's choice).
 - Engine: 48 kHz (or hardware rate), mono mix, 64-voice pool (oldest voice stolen, with a 5 ms fade), open hat choked by closed/pedal hat.
+- **Level**: the voices are added up freely, then halved. Above three quarters of full scale a soft knee bends the curve, so
+  the output never passes full scale; quieter material stays unchanged in shape. Playback and export use the same stage.
 - Audio session: `.playback`, background audio enabled (keeps playing with screen locked), preferred IO buffer 5 ms,
   option "Mix with other apps" in Settings (off by default).
 - **Output changes**: when the output in use disappears (headphones unplugged, Bluetooth disconnected), playback stops and

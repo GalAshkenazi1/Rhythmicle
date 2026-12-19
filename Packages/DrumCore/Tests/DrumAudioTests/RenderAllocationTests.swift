@@ -1,5 +1,7 @@
+import AVFAudio
 import DrumCore
 import Foundation
+import Synchronization
 import Testing
 @testable import DrumAudio
 
@@ -150,6 +152,77 @@ import Testing
         // Hangs if anything is not handed over.
         otherThread.join()
         #expect(counts == AllocationCounter.Count(allocations: 0, frees: 0))
+    }
+    /// The main thread publishes, gives commands and frees while another thread renders, as in the app. The blocks go
+    /// through the very closure the source node calls.
+    @Test func songsAreNeverReleasedOnTheRenderThread() throws {
+        let voices: [VoiceRole] = [.kick, .snare, .closedHat, .openHat, .crash]
+        let boxes = [Meter(4, 4), Meter(7, 8)].map { meter in
+            Box("\(meter)", meter, voices.map { Ring($0, 32, Array(0..<32)) })
+        }
+        var song = Song(boxes, bpm: 300)
+        func kit(_ level: Float) -> ResolvedKit { .constant(level, frames: 3_000) }
+        let bridge = RenderBridge(sampleRate: 48_000, song: song, kit: kit(0.1))
+        nonisolated(unsafe) let block = bridge.makeRenderBlock()
+        nonisolated(unsafe) let goesOn = UnsafeMutablePointer<Atomic<Bool>>.allocate(capacity: 1)
+        goesOn.initialize(to: Atomic(true))
+        nonisolated(unsafe) let result = UnsafeMutablePointer<AllocationCounter.Count?>.allocate(capacity: 1)
+        result.initialize(to: nil)
+        defer {
+            goesOn.deinitialize(count: 1).deallocate()
+            result.deallocate()
+        }
+
+        let thread = BackgroundThread {
+            let out = UnsafeMutablePointer<Float>.allocate(capacity: 256)
+            let buffers = UnsafeMutablePointer<AudioBufferList>.allocate(capacity: 1)
+            buffers.initialize(to: AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
+                mNumberChannels: 1, mDataByteSize: 1_024, mData: out)))
+            let time = UnsafeMutablePointer<AudioTimeStamp>.allocate(capacity: 1)
+            time.initialize(to: AudioTimeStamp())
+            time.pointee.mFlags = .hostTimeValid
+            let isSilence = UnsafeMutablePointer<ObjCBool>.allocate(capacity: 1)
+            isSilence.initialize(to: false)
+            result.pointee = AllocationCounter.count {
+                while goesOn.pointee.load(ordering: .relaxed) {
+                    time.pointee.mHostTime = mach_absolute_time()
+                    _ = block(isSilence, time, 256, buffers)
+                    usleep(50)
+                }
+            }
+            out.deallocate()
+            buffers.deallocate()
+            time.deallocate()
+            isSilence.deallocate()
+        }
+
+        var hits = 0, songs = 0, kits = 0
+        bridge.send(.start)
+        for round in 0..<3_000 {
+            song.boxes = round % 7 == 3 ? [boxes[1]] : boxes
+            song.boxes[0].rings[round % 5].toggle(step: round % 32)
+            bridge.publish(song: song)
+            songs += 1
+            if round % 10 == 0 {
+                bridge.publish(kit: kit(Float(round % 9) / 10))
+                kits += 1
+            }
+            if round % 50 == 20 { bridge.send(.queue(boxes[round % 2].id)) }
+            if round % 500 == 490 { bridge.send(.setMode(.chain)) }
+            if round % 600 == 590 {
+                bridge.send(.stop)
+                bridge.send(.start)
+            }
+            if round % 3 == 0 { bridge.drainRetired() }
+            while bridge.midiEvents.pop() != nil { hits += 1 }
+            usleep(100)
+        }
+        goesOn.pointee.store(false, ordering: .relaxed)
+        thread.join()
+        let counts = try #require(result.pointee)
+        #expect(counts == AllocationCounter.Count(allocations: 0, frees: 0))
+        #expect(hits > 1_000)
+        print("songsAreNeverReleasedOnTheRenderThread: \(counts), \(hits) MIDI events, \(songs) songs and \(kits) kits published")
     }
 }
 

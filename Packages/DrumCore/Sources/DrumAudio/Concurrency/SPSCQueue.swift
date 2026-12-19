@@ -36,6 +36,18 @@ public final class SPSCQueue<Element: Sendable>: @unchecked Sendable {
         slots.deallocate()
     }
 
+    /// How many elements are queued. Either of the two threads may ask. Meanwhile the other one can only change it in the
+    /// asker's favour: the consumer finds at least this many, the producer at most. All of them can be popped, and so can
+    /// whatever was pushed to other queues before them.
+    var count: Int {
+        tail.load(ordering: .acquiring) &- head.load(ordering: .acquiring)
+    }
+
+    /// Producer thread only. Whether that many more can be pushed.
+    func hasRoom(for elements: Int) -> Bool {
+        capacity - count >= elements
+    }
+
     /// Producer thread only. Returns false if the queue is full. The element is then dropped here, so a producer that
     /// passed its last reference frees it: the audio thread has to make sure of room first.
     public func push(_ element: consuming Element) -> Bool {
