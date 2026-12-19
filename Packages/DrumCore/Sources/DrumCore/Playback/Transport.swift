@@ -149,7 +149,7 @@ public struct Transport: Sendable {
         let wantedBPM = box?.bpmOverride.map { $0 + trainerIncrease } ?? trainedSongBPM
         let bpm = wantedBPM.isFinite ? wantedBPM.clamped(to: Limits.bpm) : 100
         return BarPlan(barIndex: barIndex, startBeat: nextStartBeat, boxID: boxID, meter: meter, bpm: bpm,
-                       isCountIn: isCountIn)
+                       isCountIn: isCountIn, trainerIncrease: trainerIncrease)
     }
 
     // MARK: Tempo trainer

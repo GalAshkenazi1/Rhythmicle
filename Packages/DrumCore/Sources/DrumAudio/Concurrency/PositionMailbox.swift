@@ -69,12 +69,14 @@ public final class PositionMailbox: @unchecked Sendable {
         private let hostTimeSeconds = Atomic<UInt64>(0)
         private let repeatIndex = Atomic<Int>(0)
         private let repeatCount = Atomic<Int>(0)
+        private let trainerIncrease = Atomic<UInt64>(0)
         private let boxID = AtomicPair()
         private let queuedBoxID = AtomicPair()
         private let chainEntryID = AtomicPair()
         private let previousStartBeat = Atomic<UInt64>(0)
         private let previousLengthBeats = Atomic<UInt64>(0)
         private let previousBPM = Atomic<UInt64>(0)
+        private let previousTrainerIncrease = Atomic<UInt64>(0)
         private let previousBoxID = AtomicPair()
 
         func store(_ fields: PositionFields, number: UInt64 = 0) {
@@ -88,12 +90,14 @@ public final class PositionMailbox: @unchecked Sendable {
             hostTimeSeconds.store(fields.hostTimeSeconds, ordering: .relaxed)
             repeatIndex.store(fields.repeatIndex, ordering: .relaxed)
             repeatCount.store(fields.repeatCount, ordering: .relaxed)
+            trainerIncrease.store(fields.trainerIncrease, ordering: .relaxed)
             boxID.store(fields.boxID)
             queuedBoxID.store(fields.queuedBoxID)
             chainEntryID.store(fields.chainEntryID)
             previousStartBeat.store(fields.previousStartBeat, ordering: .relaxed)
             previousLengthBeats.store(fields.previousLengthBeats, ordering: .relaxed)
             previousBPM.store(fields.previousBPM, ordering: .relaxed)
+            previousTrainerIncrease.store(fields.previousTrainerIncrease, ordering: .relaxed)
             previousBoxID.store(fields.previousBoxID)
         }
 
@@ -108,12 +112,14 @@ public final class PositionMailbox: @unchecked Sendable {
                 hostTimeSeconds: hostTimeSeconds.load(ordering: .relaxed),
                 repeatIndex: repeatIndex.load(ordering: .relaxed),
                 repeatCount: repeatCount.load(ordering: .relaxed),
+                trainerIncrease: trainerIncrease.load(ordering: .relaxed),
                 boxID: boxID.load(),
                 queuedBoxID: queuedBoxID.load(),
                 chainEntryID: chainEntryID.load(),
                 previousStartBeat: previousStartBeat.load(ordering: .relaxed),
                 previousLengthBeats: previousLengthBeats.load(ordering: .relaxed),
                 previousBPM: previousBPM.load(ordering: .relaxed),
+                previousTrainerIncrease: previousTrainerIncrease.load(ordering: .relaxed),
                 previousBoxID: previousBoxID.load())
             atomicMemoryFence(ordering: .acquiring)
             return number.load(ordering: .acquiring) == expected ? fields : nil
@@ -126,10 +132,11 @@ struct PositionFields {
     var flags: PositionFlags
     var absoluteBeat, barStartBeat, barLengthBeats, bpm, hostTimeSeconds: UInt64
     var repeatIndex, repeatCount: Int
+    var trainerIncrease: UInt64
     /// Zero if the flags say there is none.
     var boxID, queuedBoxID, chainEntryID: SIMD2<UInt64>
     /// All zero if the flags say that there is no previous bar.
-    var previousStartBeat, previousLengthBeats, previousBPM: UInt64
+    var previousStartBeat, previousLengthBeats, previousBPM, previousTrainerIncrease: UInt64
     var previousBoxID: SIMD2<UInt64>
 }
 
@@ -147,11 +154,14 @@ extension PositionFields {
         self.init(flags: flags, absoluteBeat: p.absoluteBeat.bitPattern, barStartBeat: p.barStartBeat.bitPattern,
                   barLengthBeats: p.barLengthBeats.bitPattern, bpm: p.bpm.bitPattern,
                   hostTimeSeconds: p.hostTimeSeconds.bitPattern, repeatIndex: p.repeatIndex, repeatCount: p.repeatCount,
+                  trainerIncrease: p.trainerIncrease.bitPattern,
                   boxID: Self.words(p.boxID), queuedBoxID: Self.words(p.queuedBoxID),
                   chainEntryID: Self.words(p.chainEntryID),
                   previousStartBeat: p.previousBar?.startBeat.bitPattern ?? 0,
                   previousLengthBeats: p.previousBar?.lengthBeats.bitPattern ?? 0,
-                  previousBPM: p.previousBar?.bpm.bitPattern ?? 0, previousBoxID: Self.words(p.previousBar?.boxID))
+                  previousBPM: p.previousBar?.bpm.bitPattern ?? 0,
+                  previousTrainerIncrease: p.previousBar?.trainerIncrease.bitPattern ?? 0,
+                  previousBoxID: Self.words(p.previousBar?.boxID))
     }
 
     var position: PlaybackPosition {
@@ -164,10 +174,12 @@ extension PositionFields {
             mode: flags.contains(.isChain) ? .chain : .jam,
             chainEntryID: flags.contains(.hasChainEntry) ? Self.id(chainEntryID) : nil,
             repeatIndex: repeatIndex, repeatCount: repeatCount,
+            trainerIncrease: Double(bitPattern: trainerIncrease),
             previousBar: flags.contains(.hasPreviousBar)
                 ? PlayedBar(boxID: Self.id(previousBoxID), startBeat: Double(bitPattern: previousStartBeat),
                             lengthBeats: Double(bitPattern: previousLengthBeats), bpm: Double(bitPattern: previousBPM),
-                            isCountIn: flags.contains(.previousIsCountIn))
+                            isCountIn: flags.contains(.previousIsCountIn),
+                            trainerIncrease: Double(bitPattern: previousTrainerIncrease))
                 : nil)
     }
 

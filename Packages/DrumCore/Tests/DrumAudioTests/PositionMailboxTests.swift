@@ -18,9 +18,10 @@ private extension PlaybackPosition {
         self.init(isPlaying: n % 2 == 0, absoluteBeat: number, barStartBeat: number, barLengthBeats: number,
                   bpm: number, boxID: n % 3 == 0 ? nil : id, queuedBoxID: n % 5 == 0 ? nil : id,
                   isCountIn: n % 7 == 0, hostTimeSeconds: number, mode: n % 2 == 0 ? .jam : .chain,
-                  chainEntryID: n % 11 == 0 ? nil : id, repeatIndex: n, repeatCount: n,
+                  chainEntryID: n % 11 == 0 ? nil : id, repeatIndex: n, repeatCount: n, trainerIncrease: number,
                   previousBar: n % 13 == 0 ? nil : PlayedBar(boxID: id, startBeat: number, lengthBeats: number,
-                                                            bpm: number, isCountIn: n % 17 == 0))
+                                                            bpm: number, isCountIn: n % 17 == 0,
+                                                            trainerIncrease: number))
     }
 }
 
@@ -36,8 +37,9 @@ private extension PlaybackPosition {
     let position = PlaybackPosition(
         isPlaying: true, absoluteBeat: -1.5, barStartBeat: -4, barLengthBeats: 3.5, bpm: 97.3, boxID: UUID(),
         queuedBoxID: UUID(), isCountIn: true, hostTimeSeconds: 12_345.678, mode: .chain, chainEntryID: UUID(),
-        repeatIndex: 2, repeatCount: 4,
-        previousBar: PlayedBar(boxID: UUID(), startBeat: -8, lengthBeats: 4, bpm: 200.1, isCountIn: true))
+        repeatIndex: 2, repeatCount: 4, trainerIncrease: 12.5,
+        previousBar: PlayedBar(boxID: UUID(), startBeat: -8, lengthBeats: 4, bpm: 200.1, isCountIn: true,
+                               trainerIncrease: 7.25))
     mailbox.write(position)
     #expect(mailbox.read() == position)
     #expect(mailbox.read() == position)

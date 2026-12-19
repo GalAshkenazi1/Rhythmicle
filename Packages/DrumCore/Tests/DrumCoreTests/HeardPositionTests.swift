@@ -25,6 +25,14 @@ import Testing
         expect(position(beat: 10).heard(at: 10.5, latency: 0.2), b, 2.3, length: 3.5, start: 8, bpm: 60)
     }
 
+    @Test func theTrainersIncreaseIsThatOfTheBarThatIsHeard() {
+        var position = position()
+        position.trainerIncrease = 4
+        position.previousBar?.trainerIncrease = 2
+        #expect(position.heard(at: 10, latency: 0.2)?.trainerIncrease == 2)
+        #expect(position.heard(at: 10.3, latency: 0.2)?.trainerIncrease == 4)
+    }
+
     @Test func zeroLatency() {
         expect(position().heard(at: 10, latency: 0), b, 0, length: 3.5, start: 8, bpm: 60)
         expect(position(beat: 9).heard(at: 10.25, latency: 0), b, 1.25, length: 3.5, start: 8, bpm: 60)

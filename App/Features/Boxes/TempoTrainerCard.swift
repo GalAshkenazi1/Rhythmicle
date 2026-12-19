@@ -13,14 +13,8 @@ struct TempoTrainerCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: Binding { trainer.isOn } set: { model.setTrainer(isOn: $0) }) { Text("Tempo trainer").bold() }
                 .toggleStyle(CheckToggleStyle())
-            if trainer.isOn {
-                settings(trainer)
-                progress
-            } else {
-                Text("Adds \(trainer.stepBPM.whole) BPM every \(TrainerProgress.loops(trainer.everyLoops))")
-                    .font(Theme.Typography.caption())
-                    .foregroundStyle(Theme.muted)
-            }
+            if trainer.isOn { settings(trainer) }
+            progress(isOn: trainer.isOn)
         }
         .padding([.horizontal, .bottom], 16)
         .padding(.top, 8)
@@ -51,12 +45,14 @@ struct TempoTrainerCard: View {
         }
     }
 
-    private var progress: some View {
+    private func progress(isOn: Bool) -> some View {
         let progress = TrainerProgress(song: model.song, playback: playback)
         return VStack(alignment: .leading, spacing: 8) {
-            ProgressView(value: progress.fraction)
-                .tint(Theme.color(for: .closedHat))
-                .accessibilityHidden(true)
+            if isOn {
+                ProgressView(value: progress.fraction)
+                    .tint(Theme.color(for: .closedHat))
+                    .accessibilityHidden(true)
+            }
             Text(progress.caption)
                 .font(Theme.Typography.caption())
                 .foregroundStyle(Theme.muted)
@@ -64,7 +60,6 @@ struct TempoTrainerCard: View {
                 .accessibilityIdentifier("Trainer progress")
         }
     }
-
 }
 
 private struct TrainerTargetSheet: View {
@@ -83,7 +78,7 @@ private struct TrainerTargetSheet: View {
     }
 }
 
-/// How far the trainer has come.
+/// How far the trainer has come, and the tempo that is played.
 struct TrainerProgress {
     /// From 0 at the song's tempo to 1 at the target.
     var fraction: Double
@@ -92,18 +87,36 @@ struct TrainerProgress {
     static func loops(_ count: Int) -> String { count == 1 ? "1 loop" : "\(count) loops" }
 
     init(song: Song, playback: Playback) {
-        let target = song.tempoTrainer.targetBPM, range = target - song.bpm
-        guard range > 0 else {
-            (fraction, caption) = (0, "The song is already at \(song.bpm.whole) BPM. Choose a higher one.")
-            return
+        let trainer = song.tempoTrainer, target = trainer.targetBPM, range = target - song.bpm
+        let heard = playback.heard, increase = heard?.trainerIncrease ?? 0
+        fraction = range > 0 ? min(max(increase / range, 0), 1) : increase > 0 ? 1 : 0
+        caption = Self.caption(song: song, heard: heard, increase: increase)
+    }
+
+    private static func caption(song: Song, heard: HeardPosition?, increase: Double) -> String {
+        let trainer = song.tempoTrainer, target = trainer.targetBPM
+        // What the next bar comes to. Only for comparing: the exact tempo of a bar is never worked out (spec §6).
+        let next = song.bpm + increase, isAtTarget = abs(next - target) < 0.001
+        let now = "\((heard?.bpm ?? song.bpm).whole) now"
+
+        // Playback keeps what was added until it stops, also when the trainer is switched off or the song made faster.
+        if increase > 0, !trainer.isOn || (next > target && !isAtTarget) { return "\(now), until you stop" }
+        guard trainer.isOn else { return "Adds \(trainer.stepBPM.whole) BPM every \(loops(trainer.everyLoops))" }
+        guard target > song.bpm else {
+            return "The song is already at \(song.bpm.whole) BPM"
+                + (song.bpm < Limits.bpm.upperBound ? ". Choose a higher one." : ", as fast as it gets.")
         }
-        // The tempo that is played, less the box's own. For showing only: to play by, `BarPlan.bpm` is the exact one.
-        let increase = playback.heard.map { $0.bpm - (song.box($0.boxID)?.bpmOverride ?? song.bpm) } ?? 0
-        fraction = min(max(increase / range, 0), 1)
-        let loops = song.trainerLoopsLeft(increase: increase)
-        caption = loops == 0 ? "\(target.whole) reached"
-            // The loops since the last step are not known here.
-            : "\((song.bpm + increase).whole) now, \(target.whole) in \(playback.heard == nil ? "" : "up to ")\(Self.loops(loops))"
+        if let heard, let box = song.box(heard.boxID), box.bpmOverride != nil {
+            return "\(now), because box \(box.name) has its own tempo"
+        }
+        if isAtTarget {
+            // An edit only counts from the next bar line.
+            return heard.map { abs($0.bpm - target) < 0.001 } ?? true ? "\(target.whole) reached"
+                : "\(now), \(target.whole) from the next bar"
+        }
+        // The loops since the last step are not known here.
+        let left = loops(song.trainerLoopsLeft(increase: increase))
+        return "\(now), \(target.whole) in \(heard == nil ? "" : "up to ")\(left)"
     }
 }
 

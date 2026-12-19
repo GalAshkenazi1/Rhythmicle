@@ -13,7 +13,7 @@ struct BoxesScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(hint)
+                    Text(model.boxesHint)
                         .font(Theme.Typography.caption())
                         .foregroundStyle(Theme.muted)
                         // So that the cards stay where they are when it changes.
@@ -28,12 +28,6 @@ struct BoxesScreen: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background { PlaybackWatcher(model: model, playback: $playback) }
-    }
-
-    private var hint: String {
-        if !model.isPlaying { return "Tap a box to start with it. Hold it to rename, copy or delete it." }
-        return model.playMode == .jam ? "Tap a box to play it next. It starts when the current bar ends."
-            : "Tap a box to leave the chain and play it next."
     }
 }
 

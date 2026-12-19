@@ -158,6 +158,17 @@ extension EngineController: EngineControlling {}
         playMode = .jam // Queueing leaves the chain.
     }
 
+    /// What `tapBox` does now, in words.
+    var boxesHint: String {
+        switch (isPlaying, playMode) {
+        case (false, .jam): "Tap a box to start with it. Hold it to rename, copy or delete it."
+        // A box outside the chain only comes on screen.
+        case (false, .chain): "Tap a box of the chain to start there. Hold any box to rename, copy or delete it."
+        case (true, .jam): "Tap a box to play it next. It starts when the current bar ends."
+        case (true, .chain): "Tap a box to leave the chain and play it next."
+        }
+    }
+
     /// Choosing the mode that is already on does nothing: the engine would start the chain from its top again.
     func setPlayMode(_ mode: PlayMode) {
         guard mode != playMode else { return }

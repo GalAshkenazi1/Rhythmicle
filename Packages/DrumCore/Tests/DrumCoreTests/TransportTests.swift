@@ -538,6 +538,17 @@ func temposOutsideTheRangeArePlannedInsideIt(bpm: Double, expected: Double) {
     #expect(transport.bars(7).map(\.bpm) == [100, 100, 100, 100, 102, 102, 104])
 }
 
+/// For showing it: the song may have been edited since the bar was planned.
+@Test func eachBarSaysHowMuchTheTrainerHasAdded() {
+    var song = makeSong("A", countInBars: 1, trainer: trainer(step: 10, target: 125))
+    var transport = Transport(song: song)
+    #expect((0..<5).map { _ in transport.nextBar().trainerIncrease } == [0, 0, 10, 20, 25])
+    song.bpm = 290
+    transport.update(song: song)
+    let bar = transport.nextBar()
+    #expect(bar.bpm == 300 && bar.trainerIncrease == 25, "Also when the fastest tempo leaves no room for it")
+}
+
 @Test func trainerTurnedOffKeepsTheIncrease() {
     var song = makeSong("A", trainer: trainer(every: 2, target: 200))
     var transport = Transport(song: song)

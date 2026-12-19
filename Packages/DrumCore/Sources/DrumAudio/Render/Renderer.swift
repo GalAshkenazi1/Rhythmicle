@@ -295,7 +295,8 @@ public final class Renderer {
         if let bar, framesRendered < bar.end { return }
         previousBar = bar.map {
             PlayedBar(boxID: $0.plan.boxID, startBeat: $0.plan.startBeat, lengthBeats: $0.plan.lengthBeats,
-                      bpm: $0.plan.bpm, isCountIn: $0.plan.isCountIn)
+                      bpm: $0.plan.bpm, isCountIn: $0.plan.isCountIn,
+                      trainerIncrease: $0.plan.trainerIncrease)
         }
         bar = Bar(transport.nextBar(), start: framesRendered, sampleRate: sampleRate)
         played.removeAll()
@@ -345,6 +346,7 @@ public final class Renderer {
             new.chainEntryID = bar.plan.chainEntryID
             new.repeatIndex = bar.plan.repeatIndex
             new.repeatCount = bar.plan.repeatCount
+            new.trainerIncrease = bar.plan.trainerIncrease
             new.previousBar = previousBar
         } else {
             // The current box may have been deleted since the stop.

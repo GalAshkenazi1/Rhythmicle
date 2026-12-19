@@ -237,24 +237,84 @@ import Testing
         #expect(model.song.tempoTrainer.targetBPM == 300)
     }
 
-    @Test func trainerProgress() {
+    /// What the card says while box A is heard at `bpm`, of which the trainer has added `increase`. Nil while stopped.
+    private func progress(_ song: Song, _ bpm: Double? = nil, increase: Double = 0) -> TrainerProgress {
+        TrainerProgress(song: song, playback: Playback(position: .stopped, heard: bpm.map {
+            HeardPosition(boxID: song.boxes[0].id, beatInBar: 0, barLength: 4, barStartBeat: 0, bpm: $0, isCountIn: false,
+                          trainerIncrease: increase)
+        }))
+    }
+
+    private func song(bpm: Double, step: Double, loops: Int, target: Double) -> Song {
         var song = Song.blank(name: "Test")
-        song.setBPM(96)
-        song.setTempoTrainer(TempoTrainer(isOn: true, stepBPM: 2, everyLoops: 4, targetBPM: 120))
-        func progress(_ bpm: Double?) -> TrainerProgress {
-            TrainerProgress(song: song, playback: Playback(position: .stopped, heard: bpm.map {
-                HeardPosition(boxID: song.boxes[0].id, beatInBar: 0, barLength: 4, barStartBeat: 0, bpm: $0, isCountIn: false)
-            }))
-        }
-        #expect(progress(nil).fraction == 0 && progress(nil).caption == "96 now, 120 in 48 loops")
-        #expect(progress(102).fraction == 0.25 && progress(102).caption == "102 now, 120 in up to 36 loops")
-        #expect(progress(120).fraction == 1 && progress(120).caption == "120 reached")
+        song.setBPM(bpm)
+        song.setTempoTrainer(TempoTrainer(isOn: true, stepBPM: step, everyLoops: loops, targetBPM: target))
+        return song
+    }
+
+    @Test func trainerProgress() {
+        var song = song(bpm: 96, step: 2, loops: 4, target: 120)
+        #expect(progress(song).fraction == 0 && progress(song).caption == "96 now, 120 in 48 loops")
+        let quarter = progress(song, 102, increase: 6)
+        #expect(quarter.fraction == 0.25 && quarter.caption == "102 now, 120 in up to 36 loops")
+        let end = progress(song, 120, increase: 24)
+        #expect(end.fraction == 1 && end.caption == "120 reached")
         song.tempoTrainer.everyLoops = 1
-        #expect(progress(118).caption == "118 now, 120 in up to 1 loop")
+        #expect(progress(song, 118, increase: 22).caption == "118 now, 120 in up to 1 loop")
         song.setBPMOverride(60, boxID: song.boxes[0].id)
-        #expect(progress(66).fraction == 0.25, "A box with its own tempo gets the same increase")
+        let own = progress(song, 66, increase: 6)
+        #expect(own.fraction == 0.25, "A box with its own tempo gets the same increase")
+        #expect(own.caption == "66 now, because box A has its own tempo")
         song.setBPM(130)
-        #expect(progress(nil).fraction == 0 && progress(nil).caption == "The song is already at 130 BPM. Choose a higher one.")
+        #expect(progress(song).fraction == 0)
+        #expect(progress(song).caption == "The song is already at 130 BPM. Choose a higher one.")
+    }
+
+    /// What the trainer has added is kept until playback stops, whatever happens to the song meanwhile.
+    @Test func theCardShowsTheTempoThatIsPlayed() {
+        var song = song(bpm: 200, step: 10, loops: 1, target: 220)
+        song.setBPM(215)
+        let beyond = progress(song, 235, increase: 20)
+        #expect(beyond.caption == "235 now, until you stop" && beyond.fraction == 1)
+        #expect(progress(song).caption == "215 now, 220 in 1 loop")
+        song.tempoTrainer.isOn = false
+        #expect(progress(song, 235, increase: 20).caption == "235 now, until you stop")
+        #expect(progress(song).caption == "Adds 10 BPM every 1 loop")
+        #expect(progress(song, 215).caption == "Adds 10 BPM every 1 loop")
+        song.setBPM(150)
+        #expect(progress(song, 170, increase: 20).caption == "170 now, until you stop")
+
+        song.setBPM(200)
+        song.setTempoTrainer(TempoTrainer(isOn: true, stepBPM: 10, everyLoops: 1, targetBPM: 210))
+        #expect(progress(song, 220, increase: 20).caption == "220 now, until you stop", "A target that is already passed")
+        song.setBPM(215)
+        #expect(progress(song, 235, increase: 20).caption == "235 now, until you stop", "Also if the song is past it")
+    }
+
+    /// The bar that is heard keeps its tempo to its end, the trainer's way to the target does not depend on it.
+    @Test func anEditOfTheTempoDoesNotUpsetTheProgress() {
+        var song = song(bpm: 100, step: 5, loops: 2, target: 140)
+        song.setBPM(120)
+        let progress = progress(song, 110, increase: 10)
+        #expect(progress.fraction == 0.5 && progress.caption == "110 now, 140 in up to 4 loops")
+        song.setBPM(130)
+        #expect(self.progress(song, 110, increase: 10).caption == "110 now, 140 from the next bar")
+    }
+
+    @Test func theFastestSongHasNoHigherTarget() {
+        let song = song(bpm: 300, step: 2, loops: 4, target: 300)
+        #expect(progress(song).caption == "The song is already at 300 BPM, as fast as it gets.")
+    }
+
+    @Test func theHintOnBoxesSaysWhatATapDoes() throws {
+        let model = try modelWithThreeBoxes()
+        #expect(model.boxesHint == "Tap a box to start with it. Hold it to rename, copy or delete it.")
+        model.setPlayMode(.chain)
+        #expect(model.boxesHint == "Tap a box of the chain to start there. Hold any box to rename, copy or delete it.")
+        model.play()
+        #expect(model.boxesHint == "Tap a box to leave the chain and play it next.")
+        model.setPlayMode(.jam)
+        #expect(model.boxesHint == "Tap a box to play it next. It starts when the current bar ends.")
     }
 
     @Test func nothingIsHeardWhileStopped() throws {

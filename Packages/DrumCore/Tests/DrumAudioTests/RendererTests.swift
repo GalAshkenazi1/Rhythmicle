@@ -573,6 +573,17 @@ import Testing
         #expect(r.position.absoluteBeat == 8.5 && r.position.mode == .jam && r.position.queuedBoxID == a.id)
     }
 
+    @Test func positionSaysWhatTheTrainerHasAdded() {
+        var song = Song([Box("A", [Ring(.kick, 4, [0])])])
+        song.tempoTrainer = TempoTrainer(isOn: true, stepBPM: 5, everyLoops: 1, targetBPM: 130)
+        let r = playing(song)
+        _ = renderFrames(r, total: 96_000 + 1, block: 480)
+        #expect(r.position.trainerIncrease == 5 && r.position.bpm == 125)
+        #expect(r.position.previousBar?.trainerIncrease == 0)
+        _ = renderFrames(r, total: 96_000, block: 480)
+        #expect(r.position.trainerIncrease == 10 && r.position.previousBar?.trainerIncrease == 5)
+    }
+
     @Test func eventsAreReportedInFrameOrder() {
         let song = Song([Box("A", Meter(2, 16), feel: Feel(swing: 0.7, humanizeTiming: 1, humanizeVelocity: 1),
                              [Ring(.kick, 16, Array(0..<16)), Ring(.snare, 5, Array(0..<5))])], bpm: 300, countIn: 2)

@@ -18,12 +18,14 @@ public struct PlaybackPosition: Sendable, Equatable {
     public var chainEntryID: UUID?
     public var repeatIndex: Int
     public var repeatCount: Int
+    /// As in `BarPlan`.
+    public var trainerIncrease: Double
     /// The bar that ended where this one starts. Nil if playback started with this one.
     public var previousBar: PlayedBar?
 
     public init(isPlaying: Bool, absoluteBeat: Double, barStartBeat: Double, barLengthBeats: Double, bpm: Double,
                 boxID: UUID?, queuedBoxID: UUID?, isCountIn: Bool, hostTimeSeconds: Double, mode: PlayMode,
-                chainEntryID: UUID? = nil, repeatIndex: Int = 0, repeatCount: Int = 1,
+                chainEntryID: UUID? = nil, repeatIndex: Int = 0, repeatCount: Int = 1, trainerIncrease: Double = 0,
                 previousBar: PlayedBar? = nil) {
         self.isPlaying = isPlaying
         self.absoluteBeat = absoluteBeat
@@ -38,6 +40,7 @@ public struct PlaybackPosition: Sendable, Equatable {
         self.chainEntryID = chainEntryID
         self.repeatIndex = repeatIndex
         self.repeatCount = repeatCount
+        self.trainerIncrease = trainerIncrease
         self.previousBar = previousBar
     }
 
@@ -53,13 +56,17 @@ public struct PlayedBar: Sendable, Equatable {
     public var lengthBeats: Double
     public var bpm: Double
     public var isCountIn: Bool
+    /// As in `BarPlan`.
+    public var trainerIncrease: Double
 
-    public init(boxID: UUID, startBeat: Double, lengthBeats: Double, bpm: Double, isCountIn: Bool) {
+    public init(boxID: UUID, startBeat: Double, lengthBeats: Double, bpm: Double, isCountIn: Bool,
+                trainerIncrease: Double = 0) {
         self.boxID = boxID
         self.startBeat = startBeat
         self.lengthBeats = lengthBeats
         self.bpm = bpm
         self.isCountIn = isCountIn
+        self.trainerIncrease = trainerIncrease
     }
 }
 
@@ -74,15 +81,18 @@ public struct HeardPosition: Sendable, Equatable {
     public var barStartBeat: Double
     public var bpm: Double
     public var isCountIn: Bool
+    /// How much of `bpm` the tempo trainer has added, as in `BarPlan`.
+    public var trainerIncrease: Double
 
     public init(boxID: UUID, beatInBar: Double, barLength: Double, barStartBeat: Double, bpm: Double,
-                isCountIn: Bool) {
+                isCountIn: Bool, trainerIncrease: Double = 0) {
         self.boxID = boxID
         self.beatInBar = beatInBar
         self.barLength = barLength
         self.barStartBeat = barStartBeat
         self.bpm = bpm
         self.isCountIn = isCountIn
+        self.trainerIncrease = trainerIncrease
     }
 }
 
@@ -104,7 +114,7 @@ extension PlaybackPosition {
             return HeardPosition(bar, beatInBar: bar.lengthBeats - secondsToBarLine * bar.bpm / 60)
         }
         let bar = PlayedBar(boxID: boxID, startBeat: barStartBeat, lengthBeats: barLengthBeats, bpm: bpm,
-                            isCountIn: isCountIn)
+                            isCountIn: isCountIn, trainerIncrease: trainerIncrease)
         return HeardPosition(bar, beatInBar: beat)
     }
 }
@@ -112,6 +122,7 @@ extension PlaybackPosition {
 private extension HeardPosition {
     init(_ bar: PlayedBar, beatInBar: Double) {
         self.init(boxID: bar.boxID, beatInBar: min(max(beatInBar, 0), bar.lengthBeats.nextDown),
-                  barLength: bar.lengthBeats, barStartBeat: bar.startBeat, bpm: bar.bpm, isCountIn: bar.isCountIn)
+                  barLength: bar.lengthBeats, barStartBeat: bar.startBeat, bpm: bar.bpm, isCountIn: bar.isCountIn,
+                  trainerIncrease: bar.trainerIncrease)
     }
 }

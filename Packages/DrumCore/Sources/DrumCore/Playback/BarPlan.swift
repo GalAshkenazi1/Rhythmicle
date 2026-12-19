@@ -14,9 +14,11 @@ public struct BarPlan: Equatable, Sendable {
     /// Which of the entry's repeats this bar is, counted from 0. Outside the chain this is 0 of 1.
     public var repeatIndex: Int
     public var repeatCount: Int
+    /// How much of `bpm` the tempo trainer has added, for showing it. More than is heard where the limits cut it short.
+    public var trainerIncrease: Double
 
     public init(barIndex: Int, startBeat: Double, boxID: UUID, meter: Meter, bpm: Double, isCountIn: Bool,
-                chainEntryID: UUID? = nil, repeatIndex: Int = 0, repeatCount: Int = 1) {
+                chainEntryID: UUID? = nil, repeatIndex: Int = 0, repeatCount: Int = 1, trainerIncrease: Double = 0) {
         self.barIndex = barIndex
         self.startBeat = startBeat
         self.boxID = boxID
@@ -26,6 +28,7 @@ public struct BarPlan: Equatable, Sendable {
         self.chainEntryID = chainEntryID
         self.repeatIndex = repeatIndex
         self.repeatCount = repeatCount
+        self.trainerIncrease = trainerIncrease
     }
 
     public var lengthBeats: Double { meter.quarterNotesPerBar }
