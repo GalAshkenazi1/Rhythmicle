@@ -3,7 +3,7 @@
 Most important first. Write your answer after **Your answer:**, or just tell Claude Code in the chat ("1: yes, 3: b").
 If a question isn't blocking, work carries on with the default until you answer.
 
-Last updated: 18 December 2026
+Last updated: 19 December 2026
 
 ## Waiting for you
 
@@ -11,6 +11,7 @@ Last updated: 18 December 2026
 |---|---|---|---|
 | 14 | Trust the app on the iPad, then try the sound | **Yes, for finishing Session 2.** Not for building | Now |
 | 16 | How do the drum sounds and presets sound? | No | Any time |
+| 18 | Five small choices about the look | No | Session 3a |
 | 17 | Cut the silence at the start of imported samples? | No | Session 3b |
 | 12 | GarageBand or Logic? | No | Task 21a |
 | 15 | Is "Rythmicle" spelled the way you want? | No | Any time |
@@ -54,6 +55,21 @@ a wrong hit or the wrong feel? UK garage and Rumba clave matter most, because pa
 loudness between presets: each file was turned down by a different amount.
 
 **Default:** keep the sounds and the presets.
+
+**Your answer:**
+
+### 18. Five small choices about the look
+**Blocking progress?** No. I build the default, and each one is easy to change later.
+
+The picture is `docs/design/visual-system.png`: colours, lettering and example rings. Is the overall look right?
+
+| | Choice | Default until you answer |
+|---|---|---|
+| a | **Tapping small rings.** With 32 steps, the inner rings are too small to tap exactly. Tapping just outside the outermost ring could switch that step on the ring you've selected | Yes, add it |
+| b | **Ring spacing.** With only 2 or 3 rings, keep them closer together, as in your mock-up, so the hats aren't tiny in the middle | Yes |
+| c | **Quiet hits** are drawn fainter. Add a thin bright edge, so they're easier to see? | No, only fainter |
+| d | **Song titles:** "Amen break" as in the mock-ups, or "AMEN BREAK" as in the videos? | Amen break |
+| e | **If Reduce Motion is on** in the iPad's settings: should the playhead still go round? The effects stop either way | Yes, it keeps moving |
 
 **Your answer:**
 
