@@ -1241,13 +1241,16 @@ No code. Done when every verification command prints what's listed.
 - Settings reach the engine at launch too, not only when changed (`mixWithOthers`, latency offset).
 - Autosave: every `edit` restarts a 1.0 s debounce `Task`; on fire, `updatedAt = .now`, `store.save`. Also save on
   `scenePhase == .background`. Last opened song id in `UserDefaults`; first launch opens a copy of "Rock".
+- `load` first saves a change of the old song that is still waiting for the timer, otherwise opening another song within that
+  second loses it. Set `updatedAt` on the copy that is saved, not through `edit`, which would restart the timer for ever.
+  `load` also applies the new song's kit if it differs. If the song folder cannot be made (`DrumCircleApp`), say so on screen.
 - UI (in the sidebar): Library list sections Presets / My songs (swipe: delete, duplicate; tap: open; context: rename) / Kits
   (Synth + imported; "Import folder…" → `.fileImporter(allowedContentTypes: [.folder])`, show `ImportReport`
   warnings and unmatched files, and the text of a `KitImportError`) / Settings (latency slider, mix-with-others toggle, MIDI section placeholder until Task 24).
   Unreadable songs show a warning row "Can't open ‹file›" with Delete. A song that cannot be saved or opened gives a
   readable message too.
 - [ ] **Step 1: Write the failing tests:** `autosaveWritesAfterDebounce` (temp store; edit; wait 1.2 s; file exists
-  with the change), `openPresetCreatesNewSong` (store gains an entry, preset untouched), `editsDoNotReloadTheKit`,
+  with the change), `openingAnotherSongSavesTheLastEdit` (edit, open another at once, reopen), `openPresetCreatesNewSong` (store gains an entry, preset untouched), `editsDoNotReloadTheKit`,
   `mixWithOthersIsAppliedAtLaunch`, UI test
   `testOpenPresetCreatesSong`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
