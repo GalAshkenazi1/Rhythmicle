@@ -47,6 +47,8 @@ Then open Rhythmicle and check these. Write "ok", or what you heard or saw.
 | Turn on Velocity, then drag up and down on a hit | It gets louder and softer, at a comfortable speed | works |
 | Drag left and right on the BPM | The tempo changes at a comfortable speed | works |
 | Hold the iPad upright, open the rings panel, close the app completely and open it again | The panel may slide in, but it's never empty | works |
+| New version: open or close the rings panel, turn the iPad there and back, quit the app and open it again | The panel is as you left it. Upright and sideways are remembered separately | |
+| New version: hold − or + next to a ring's step count | The number keeps changing while you hold | |
 
 ### 16. How do the drum sounds and presets sound?
 **Blocking progress?** No.
