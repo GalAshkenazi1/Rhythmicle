@@ -18,7 +18,9 @@ private extension PlaybackPosition {
         self.init(isPlaying: n % 2 == 0, absoluteBeat: number, barStartBeat: number, barLengthBeats: number,
                   bpm: number, boxID: n % 3 == 0 ? nil : id, queuedBoxID: n % 5 == 0 ? nil : id,
                   isCountIn: n % 7 == 0, hostTimeSeconds: number, mode: n % 2 == 0 ? .jam : .chain,
-                  chainEntryID: n % 11 == 0 ? nil : id, repeatIndex: n, repeatCount: n)
+                  chainEntryID: n % 11 == 0 ? nil : id, repeatIndex: n, repeatCount: n,
+                  previousBar: n % 13 == 0 ? nil : PlayedBar(boxID: id, startBeat: number, lengthBeats: number,
+                                                            bpm: number, isCountIn: n % 17 == 0))
     }
 }
 
@@ -34,7 +36,8 @@ private extension PlaybackPosition {
     let position = PlaybackPosition(
         isPlaying: true, absoluteBeat: -1.5, barStartBeat: -4, barLengthBeats: 3.5, bpm: 97.3, boxID: UUID(),
         queuedBoxID: UUID(), isCountIn: true, hostTimeSeconds: 12_345.678, mode: .chain, chainEntryID: UUID(),
-        repeatIndex: 2, repeatCount: 4)
+        repeatIndex: 2, repeatCount: 4,
+        previousBar: PlayedBar(boxID: UUID(), startBeat: -8, lengthBeats: 4, bpm: 200.1, isCountIn: true))
     mailbox.write(position)
     #expect(mailbox.read() == position)
     #expect(mailbox.read() == position)
@@ -48,6 +51,8 @@ private extension PlaybackPosition {
     let changes: [(inout PlaybackPosition) -> Void] = [
         { $0.isPlaying = true }, { $0.isCountIn = true }, { $0.mode = .chain }, { $0.boxID = UUID() },
         { $0.queuedBoxID = UUID() }, { $0.chainEntryID = UUID() }, { $0.boxID = UUID(filledWith: 0) },
+        { $0.previousBar = PlayedBar(boxID: UUID(filledWith: 0), startBeat: 0, lengthBeats: 0, bpm: 0, isCountIn: false) },
+        { $0.previousBar = PlayedBar(boxID: UUID(), startBeat: 0, lengthBeats: 0, bpm: 0, isCountIn: true) },
     ]
     for change in changes {
         var position = PlaybackPosition.stopped

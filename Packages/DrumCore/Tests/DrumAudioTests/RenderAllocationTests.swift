@@ -215,6 +215,9 @@ import Testing
                 bridge.send(.stop)
                 bridge.send(.start)
             }
+            if round % 600 == 593 {
+                bridge.send([.stop, .select(boxes[1].id), .start])
+            }
             if round % 400 == 300 { bridge.park() }
             if round % 400 == 330 { bridge.unpark() }
             if round % 3 == 0 { bridge.drainRetired() }

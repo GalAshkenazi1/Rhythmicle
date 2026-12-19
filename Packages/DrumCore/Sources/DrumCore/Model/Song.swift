@@ -41,7 +41,7 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
     public var updatedAt: Date
 
     public init(schemaVersion: Int = 1, id: UUID = UUID(), name: String, bpm: Double, boxes: [Box],
-                chain: [ChainEntry], kitID: String = "synth", countInBars: Int = 1,
+                chain: [ChainEntry], kitID: String = Song.builtInKitID, countInBars: Int = 1,
                 tempoTrainer: TempoTrainer = TempoTrainer(), updatedAt: Date = Date()) {
         self.schemaVersion = schemaVersion
         self.id = id
@@ -54,6 +54,9 @@ public struct Song: Identifiable, Codable, Hashable, Sendable {
         self.tempoTrainer = tempoTrainer
         self.updatedAt = updatedAt
     }
+
+    /// The kit every song starts with. It is built into the app, so it always exists.
+    public static let builtInKitID = "synth"
 
     public func box(_ id: UUID) -> Box? {
         boxes.first { $0.id == id }

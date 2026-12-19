@@ -70,6 +70,57 @@ import Testing
         #expect(bridge.position().isPlaying && bridge.position().boxID == boxes[1].id)
     }
 
+    /// 4/4 → 7/8 at 120 BPM. With 200 ms of latency, box A is heard up to 200 ms into box B.
+    @Test func thePreviousBarIsPublished() throws {
+        let a = Box("A", [Ring(.kick, 16, [])]), b = Box("B", Meter(7, 8), [Ring(.kick, 7, [])])
+        let bridge = bridge(Song([a, b], countIn: 1))
+        bridge.send(.start)
+        render(bridge, 480, block: 480, hostTime: 10)
+        #expect(bridge.position().previousBar == nil)
+        render(bridge, 96_000, block: 480, hostTime: 10.01)
+        let first = try #require(bridge.position().heard(at: 12, latency: 0.2))
+        #expect(first.isCountIn && abs(first.beatInBar - 3.6) < 1e-6)
+        #expect(!bridge.position().isCountIn)
+
+        bridge.send(.queue(b.id))
+        render(bridge, 96_000, block: 480, hostTime: 12.01)
+        #expect(bridge.position().boxID == b.id)
+        let heard = try #require(bridge.position().heard(at: 14, latency: 0.2))
+        #expect(heard.boxID == a.id && heard.barLength == 4 && !heard.isCountIn)
+        #expect(abs(heard.beatInBar - 3.6) < 1e-6)
+
+        // A restart cuts the bar off; nothing ended where the new one begins.
+        bridge.send(.start)
+        render(bridge, 480)
+        #expect(bridge.position().previousBar == nil)
+        bridge.send(.stop)
+        render(bridge, 480)
+        #expect(bridge.position().previousBar == nil && bridge.position().heard(at: 0, latency: 0) == nil)
+    }
+
+    @Test(arguments: [PlayMode.jam, .chain]) func selectingChangesOnlyTheBox(mode: PlayMode) {
+        let boxes = (0..<3).map { Box("\($0)", [Ring(.kick, 16, [])]) }
+        let bridge = bridge(Song(boxes))
+        bridge.send(.setMode(mode))
+        for _ in 0..<2 {
+            bridge.send(.select(boxes[1].id))
+            render(bridge, 64)
+            let position = bridge.position()
+            #expect(position.boxID == boxes[1].id && position.mode == mode && position.queuedBoxID == nil)
+            #expect(!position.isPlaying)
+        }
+        bridge.send(.select(UUID()))
+        render(bridge, 64)
+        #expect(bridge.position().boxID == boxes[1].id)
+        // While playing it is not a way to jump.
+        bridge.send(.start)
+        render(bridge, 64)
+        let playing = bridge.position().boxID
+        bridge.send(.select(boxes[2].id))
+        render(bridge, 64)
+        #expect(bridge.position().isPlaying && bridge.position().boxID == playing)
+    }
+
     // MARK: Songs and kits
 
     @Test func publishedSongIsUsed() {

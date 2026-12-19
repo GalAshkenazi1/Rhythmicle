@@ -2,7 +2,7 @@ import AVFAudio
 import DrumCore
 import Synchronization
 
-/// A hit and when it is heard.
+/// A hit and when it goes to the output. It is heard one output latency later.
 public struct TimedEvent: Sendable {
     public var event: ScheduledEvent
     public var hostTimeSeconds: Double
@@ -173,7 +173,7 @@ public final class RenderBridge: @unchecked Sendable {
 
     /// Overwrites `out` with the next `frameCount` frames, within ±1.
     ///
-    /// - Parameter hostTimeSeconds: When the first of them will be heard.
+    /// - Parameter hostTimeSeconds: When the first of them goes to the output.
     public func render(frameCount: Int, into out: UnsafeMutablePointer<Float>, hostTimeSeconds: Double) {
         // Both sides write their own flag and then read the other's, in one order for all threads. So `park` sees that a
         // block is being rendered, or the block sees that it must not be.
@@ -229,7 +229,8 @@ public final class RenderBridge: @unchecked Sendable {
 
 extension RenderBridge {
     /// What the source node delivers, and has to be connected with: the same sound on both channels, at this bridge's sample
-    /// rate. Not mono, because Apple's mixer would make that 3 dB quieter on its way to two channels.
+    /// rate. Not mono: measured live in the iOS simulator, the engine's mixer plays that 3 dB quieter on each of two
+    /// channels. (Rendering offline on the Mac it does not.)
     public var format: AVAudioFormat {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
             preconditionFailure("Unsupported sample rate")

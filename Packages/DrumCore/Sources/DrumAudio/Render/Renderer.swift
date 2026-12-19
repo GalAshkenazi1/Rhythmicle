@@ -9,8 +9,11 @@ public enum TransportCommand: Sendable {
     case startAt(boxID: UUID, countIn: Bool)
     /// No new hits; sounding ones ring out. Drops the queued box and resets the tempo trainer.
     case stop
-    /// While stopped: the box the next `start` begins with.
+    /// While playing: the box that takes over at the next bar line, in jam mode. The same box again cancels it.
     case queue(UUID)
+    /// While stopped: makes this the current box, and keeps the mode. To begin with it in chain mode too, use `startAt`.
+    /// Ignored while playing.
+    case select(UUID)
     case setMode(PlayMode)
 }
 
@@ -60,6 +63,8 @@ public final class Renderer {
     private var isPlaying = false
     /// Nil while stopped, and between `start` and the first block.
     private var bar: Bar?
+    /// The one that ended where `bar` starts. Latency makes it heard for a while longer.
+    private var previousBar: PlayedBar?
     private var played = PlayedHits()
     private var events = ContiguousArray<ScheduledEvent>()
 
@@ -67,7 +72,8 @@ public final class Renderer {
     private var kit: ResolvedKit
     /// The kit before `kit`, while voices still play from it.
     private var previousKit: ResolvedKit?
-    /// Waits for `previousKit` to fall silent. Nil whenever `previousKit` is.
+    /// Waits for `previousKit` to fall silent. Nil whenever `previousKit` is. Only for direct use: `RenderBridge` asks
+    /// `canReplaceKit` first and keeps the next kit in its queue.
     private var pendingKit: ResolvedKit?
 
     /// Takes each replaced song and kit exactly once, on the render thread, when nothing in here uses it any more. It is
@@ -122,6 +128,9 @@ public final class Renderer {
             stop()
         case .queue(let boxID):
             transport.queue(boxID: boxID)
+        case .select(let boxID):
+            guard !isPlaying, song.box(boxID) != nil else { return }
+            rest(on: boxID)
         case .setMode(let mode):
             transport.setMode(mode)
         }
@@ -131,19 +140,25 @@ public final class Renderer {
         transport = Transport(song: song, mode: transport.mode, startBoxID: boxID, includeCountIn: countIn)
         isPlaying = true
         bar = nil
+        previousBar = nil
         releaseBarSong()
     }
 
     private func stop() {
-        // A new transport has no queue and no trainer increase. Made in jam mode, so that it keeps the box even if that is
-        // not in the chain.
-        let mode = transport.mode
-        transport = Transport(song: song, startBoxID: transport.currentBoxID)
-        transport.setMode(mode)
         isPlaying = false
         bar = nil
+        previousBar = nil
+        rest(on: transport.currentBoxID)
         releaseBarSong()
         updatePosition(hostTimeSeconds: position.hostTimeSeconds)
+    }
+
+    /// Only while stopped. A new transport has no queue and no trainer increase. Made in jam mode, so that it keeps the box
+    /// even if that is not in the chain.
+    private func rest(on boxID: UUID) {
+        let mode = transport.mode
+        transport = Transport(song: song, startBoxID: boxID)
+        transport.setMode(mode)
     }
 
     // MARK: Songs
@@ -241,7 +256,7 @@ public final class Renderer {
 
     /// Overwrites `out` with the next `frameCount` frames. With none to render, nothing changes.
     ///
-    /// - Parameter hostTimeSeconds: When the first of them will be heard; only passed on in `position`.
+    /// - Parameter hostTimeSeconds: When the first of them goes to the output; only passed on in `position`.
     public func render(frameCount: Int, into out: UnsafeMutablePointer<Float>, hostTimeSeconds: Double = 0) {
         guard frameCount > 0 else { return }
         out.update(repeating: 0, count: frameCount)
@@ -278,6 +293,10 @@ public final class Renderer {
     private func beginBarIfDue() {
         guard isPlaying else { return }
         if let bar, framesRendered < bar.end { return }
+        previousBar = bar.map {
+            PlayedBar(boxID: $0.plan.boxID, startBeat: $0.plan.startBeat, lengthBeats: $0.plan.lengthBeats,
+                      bpm: $0.plan.bpm, isCountIn: $0.plan.isCountIn)
+        }
         bar = Bar(transport.nextBar(), start: framesRendered, sampleRate: sampleRate)
         played.removeAll()
         releaseBarSong()
@@ -326,6 +345,7 @@ public final class Renderer {
             new.chainEntryID = bar.plan.chainEntryID
             new.repeatIndex = bar.plan.repeatIndex
             new.repeatCount = bar.plan.repeatCount
+            new.previousBar = previousBar
         } else {
             // The current box may have been deleted since the stop.
             new.boxID = (song.box(transport.currentBoxID) ?? song.boxes.first)?.id

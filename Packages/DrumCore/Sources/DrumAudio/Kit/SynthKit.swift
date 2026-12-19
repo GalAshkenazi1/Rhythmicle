@@ -5,7 +5,7 @@ import Foundation
 /// The built-in drum kit, computed from sines, square waves and seeded noise, so it needs no sample files and is
 /// identical at every launch. Takes a while to build: never call it on the audio thread.
 public enum SynthKit {
-    static let id = "synth"
+    public static let id = Song.builtInKitID
 
     public static func make(sampleRate: Double) -> Kit {
         precondition(sampleRate > 0)

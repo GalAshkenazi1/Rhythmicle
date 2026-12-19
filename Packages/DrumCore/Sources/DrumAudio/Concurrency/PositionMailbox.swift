@@ -2,48 +2,6 @@ import DrumCore
 import Foundation
 import Synchronization
 
-/// Where playback is at the start of an audio block.
-public struct PlaybackPosition: Sendable, Equatable {
-    public var isPlaying: Bool
-    public var absoluteBeat: Double
-    public var barStartBeat: Double
-    public var barLengthBeats: Double
-    public var bpm: Double
-    public var boxID: UUID?
-    public var queuedBoxID: UUID?
-    public var isCountIn: Bool
-    /// Host time of the start of the block.
-    public var hostTimeSeconds: Double
-    /// The transport's mode, which changes to jam by itself when a box is queued in chain mode.
-    public var mode: PlayMode
-    /// The chain entry the bar belongs to, and which of its repeats the bar is, counted from 0. As in `BarPlan`.
-    public var chainEntryID: UUID?
-    public var repeatIndex: Int
-    public var repeatCount: Int
-
-    public init(isPlaying: Bool, absoluteBeat: Double, barStartBeat: Double, barLengthBeats: Double, bpm: Double,
-                boxID: UUID?, queuedBoxID: UUID?, isCountIn: Bool, hostTimeSeconds: Double, mode: PlayMode,
-                chainEntryID: UUID? = nil, repeatIndex: Int = 0, repeatCount: Int = 1) {
-        self.isPlaying = isPlaying
-        self.absoluteBeat = absoluteBeat
-        self.barStartBeat = barStartBeat
-        self.barLengthBeats = barLengthBeats
-        self.bpm = bpm
-        self.boxID = boxID
-        self.queuedBoxID = queuedBoxID
-        self.isCountIn = isCountIn
-        self.hostTimeSeconds = hostTimeSeconds
-        self.mode = mode
-        self.chainEntryID = chainEntryID
-        self.repeatIndex = repeatIndex
-        self.repeatCount = repeatCount
-    }
-
-    public static let stopped = PlaybackPosition(
-        isPlaying: false, absoluteBeat: 0, barStartBeat: 0, barLengthBeats: 0, bpm: 0, boxID: nil, queuedBoxID: nil,
-        isCountIn: false, hostTimeSeconds: 0, mode: .jam)
-}
-
 /// Holds the latest playback position. The audio thread writes it; the screen and others read it.
 ///
 /// Only one thread may write; any number may read. Neither side locks or allocates, and writing never waits.
@@ -114,6 +72,10 @@ public final class PositionMailbox: @unchecked Sendable {
         private let boxID = AtomicPair()
         private let queuedBoxID = AtomicPair()
         private let chainEntryID = AtomicPair()
+        private let previousStartBeat = Atomic<UInt64>(0)
+        private let previousLengthBeats = Atomic<UInt64>(0)
+        private let previousBPM = Atomic<UInt64>(0)
+        private let previousBoxID = AtomicPair()
 
         func store(_ fields: PositionFields, number: UInt64 = 0) {
             self.number.store(number, ordering: .releasing)
@@ -129,6 +91,10 @@ public final class PositionMailbox: @unchecked Sendable {
             boxID.store(fields.boxID)
             queuedBoxID.store(fields.queuedBoxID)
             chainEntryID.store(fields.chainEntryID)
+            previousStartBeat.store(fields.previousStartBeat, ordering: .relaxed)
+            previousLengthBeats.store(fields.previousLengthBeats, ordering: .relaxed)
+            previousBPM.store(fields.previousBPM, ordering: .relaxed)
+            previousBoxID.store(fields.previousBoxID)
         }
 
         /// Nil if a later write has begun to fill this copy.
@@ -144,7 +110,11 @@ public final class PositionMailbox: @unchecked Sendable {
                 repeatCount: repeatCount.load(ordering: .relaxed),
                 boxID: boxID.load(),
                 queuedBoxID: queuedBoxID.load(),
-                chainEntryID: chainEntryID.load())
+                chainEntryID: chainEntryID.load(),
+                previousStartBeat: previousStartBeat.load(ordering: .relaxed),
+                previousLengthBeats: previousLengthBeats.load(ordering: .relaxed),
+                previousBPM: previousBPM.load(ordering: .relaxed),
+                previousBoxID: previousBoxID.load())
             atomicMemoryFence(ordering: .acquiring)
             return number.load(ordering: .acquiring) == expected ? fields : nil
         }
@@ -158,6 +128,9 @@ struct PositionFields {
     var repeatIndex, repeatCount: Int
     /// Zero if the flags say there is none.
     var boxID, queuedBoxID, chainEntryID: SIMD2<UInt64>
+    /// All zero if the flags say that there is no previous bar.
+    var previousStartBeat, previousLengthBeats, previousBPM: UInt64
+    var previousBoxID: SIMD2<UInt64>
 }
 
 extension PositionFields {
@@ -169,11 +142,16 @@ extension PositionFields {
         if p.boxID != nil { flags.insert(.hasBox) }
         if p.queuedBoxID != nil { flags.insert(.hasQueuedBox) }
         if p.chainEntryID != nil { flags.insert(.hasChainEntry) }
+        if p.previousBar != nil { flags.insert(.hasPreviousBar) }
+        if p.previousBar?.isCountIn == true { flags.insert(.previousIsCountIn) }
         self.init(flags: flags, absoluteBeat: p.absoluteBeat.bitPattern, barStartBeat: p.barStartBeat.bitPattern,
                   barLengthBeats: p.barLengthBeats.bitPattern, bpm: p.bpm.bitPattern,
                   hostTimeSeconds: p.hostTimeSeconds.bitPattern, repeatIndex: p.repeatIndex, repeatCount: p.repeatCount,
                   boxID: Self.words(p.boxID), queuedBoxID: Self.words(p.queuedBoxID),
-                  chainEntryID: Self.words(p.chainEntryID))
+                  chainEntryID: Self.words(p.chainEntryID),
+                  previousStartBeat: p.previousBar?.startBeat.bitPattern ?? 0,
+                  previousLengthBeats: p.previousBar?.lengthBeats.bitPattern ?? 0,
+                  previousBPM: p.previousBar?.bpm.bitPattern ?? 0, previousBoxID: Self.words(p.previousBar?.boxID))
     }
 
     var position: PlaybackPosition {
@@ -185,7 +163,12 @@ extension PositionFields {
             isCountIn: flags.contains(.isCountIn), hostTimeSeconds: Double(bitPattern: hostTimeSeconds),
             mode: flags.contains(.isChain) ? .chain : .jam,
             chainEntryID: flags.contains(.hasChainEntry) ? Self.id(chainEntryID) : nil,
-            repeatIndex: repeatIndex, repeatCount: repeatCount)
+            repeatIndex: repeatIndex, repeatCount: repeatCount,
+            previousBar: flags.contains(.hasPreviousBar)
+                ? PlayedBar(boxID: Self.id(previousBoxID), startBeat: Double(bitPattern: previousStartBeat),
+                            lengthBeats: Double(bitPattern: previousLengthBeats), bpm: Double(bitPattern: previousBPM),
+                            isCountIn: flags.contains(.previousIsCountIn))
+                : nil)
     }
 
     private static func words(_ id: UUID?) -> SIMD2<UInt64> {
@@ -208,6 +191,8 @@ struct PositionFlags: OptionSet {
     static let hasBox = PositionFlags(rawValue: 1 << 3)
     static let hasQueuedBox = PositionFlags(rawValue: 1 << 4)
     static let hasChainEntry = PositionFlags(rawValue: 1 << 5)
+    static let hasPreviousBar = PositionFlags(rawValue: 1 << 6)
+    static let previousIsCountIn = PositionFlags(rawValue: 1 << 7)
 }
 
 /// Two relaxed atomic words. Only the mailbox's write numbers make them belong together.

@@ -566,7 +566,8 @@ import Testing
         #expect(r.position == PlaybackPosition(
             isPlaying: true, absoluteBeat: 8, barStartBeat: 8, barLengthBeats: 3.5, bpm: 60, boxID: b.id,
             queuedBoxID: nil, isCountIn: false, hostTimeSeconds: 0, mode: .chain, chainEntryID: song.chain[1].id,
-            repeatIndex: 0, repeatCount: 1))
+            repeatIndex: 0, repeatCount: 1,
+            previousBar: PlayedBar(boxID: a.id, startBeat: 4, lengthBeats: 4, bpm: 120, isCountIn: false)))
         r.handle(.queue(a.id))
         r.render(frameCount: 1, into: &scratch)
         #expect(r.position.absoluteBeat == 8.5 && r.position.mode == .jam && r.position.queuedBoxID == a.id)

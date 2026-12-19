@@ -11,10 +11,6 @@ public struct Kit: Sendable, Identifiable {
         self.name = name
         self.samples = samples
     }
-
-    public func sample(for role: VoiceRole, fallback: Kit?) -> SampleBuffer? {
-        samples[role] ?? fallback?.samples[role]
-    }
 }
 
 /// A kit laid out for the audio thread: one slot per role, fallbacks already filled in. Build it off the audio thread;

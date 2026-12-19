@@ -13,10 +13,7 @@ import Testing
         #expect(onset < 96, "\(r) starts within 2 ms")
     } }
 @Test func synthKitIsDeterministic() { #expect(SynthKit.make(sampleRate: 44_100).samples == SynthKit.make(sampleRate: 44_100).samples) }
-@Test func fallbackFillsMissingRoles() {
-    let partial = Kit(id: "p", name: "P", samples: [.kick: SampleBuffer(frames: [0.5], sampleRate: 48_000)])
-    #expect(partial.sample(for: .snare, fallback: SynthKit.make(sampleRate: 48_000)) != nil)
-}
+@Test func newSongsUseTheSynthKit() { #expect(Song.blank(name: "").kitID == SynthKit.id) }
 @Test func resolvedKitFillsEverySlot() {
     let synth = SynthKit.make(sampleRate: 48_000), own = SampleBuffer(frames: [0.5], sampleRate: 48_000)
     let r = ResolvedKit(Kit(id: "p", name: "P", samples: [.kick: own]), fallback: synth, sampleRate: 48_000)
