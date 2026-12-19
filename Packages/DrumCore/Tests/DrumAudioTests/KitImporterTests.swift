@@ -147,6 +147,10 @@ func roleTable(name: String, role: VoiceRole?) {
     ("Crash Cymbals/01", .crash), ("Side Stick/01", .rim), ("Kick Drums/01", .kick),
     ("Rim Click/01", .rim), ("Rimclicks/01", .rim), ("Snare Rims/01", .rim), ("Hi-Hat Cymbals/01", .closedHat),
     ("Snares, Rims/01", nil), ("Rims & Clicks/01", nil), ("SNARE_RIM_1", .snare),
+    // Two words are one drum only if the first is singular.
+    ("Hats_Cymbals/01", nil), ("HiHats Cymbals/01", nil), ("Rides Cymbals/01", nil), ("Rides_Bells/01", nil),
+    ("Snares_Rims/01", nil), ("SnaresRims/01", nil), ("Rims Clicks/01", nil), ("Hat Cymbals/01", .closedHat),
+    ("Snare_Rims/01", .rim), ("Rims Clicks/Rim 1", .rim), ("Snares_Rims/Snare 1", .snare),
     // The "hi" of a hi-hat is not a high tom.
     ("Hi-Hats & Toms/Tom 1", .tomMid), ("Toms & Hi Hats/Tom 2", .tomMid), ("HiHats & Toms/Tom 1", .tomMid),
     ("High Hats & Toms/Tom 1", .tomMid), ("Kick Snare Hi-Hat Tom/Tom 3", .tomMid), ("Toms/Hi-Hats/Tom 1", .tomMid),
