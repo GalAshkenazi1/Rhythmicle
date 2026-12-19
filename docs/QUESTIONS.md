@@ -29,8 +29,8 @@ Then open Rythmicle and check these. Write "ok", or what you heard or saw.
 
 | Try this | What should happen | Your result |
 |---|---|---|
-| Press play | One bar of clicks, then a steady beat. No crackle, loud enough, loud hits sound clean | |
-| Lock the screen while it plays | It keeps playing | |
+| Press play | One bar of clicks, then a steady beat. No crackle, loud enough, loud hits sound clean | works |
+| Lock the screen while it plays | It keeps playing | works |
 | Start music in another app | Rythmicle stops | |
 | Connect Bluetooth headphones while it plays | A short pause, then it carries on in the headphones from the start of the bar | |
 | While it plays, pick another output in Control Center | A pause, then it carries on there. Is the pause short (about 0.2 s) or longer (about 1.5 s)? | |
@@ -45,10 +45,10 @@ Then open Rythmicle and check these. Write "ok", or what you heard or saw.
 |---|---|---|
 | Watch the playhead while it plays, on the speaker, then on Bluetooth | It passes each hit exactly when you hear it, and moves smoothly | |
 | Tap steps on and off while it plays | Each change is heard the next time around | |
-| In the rings panel (top right button), set the hi-hat to 32 steps, then tap some steps | You hit the step you meant. If not, try just outside the circle, or the step buttons at the bottom right | |
-| Turn on Velocity, then drag up and down on a hit | It gets louder and softer, at a comfortable speed | |
-| Drag left and right on the BPM | The tempo changes at a comfortable speed | |
-| Hold the iPad upright, open the rings panel, close the app completely and open it again | The panel may slide in, but it's never empty | |
+| In the rings panel (top right button), set the hi-hat to 32 steps, then tap some steps | You hit the step you meant. If not, try just outside the circle, or the step buttons at the bottom right | works |
+| Turn on Velocity, then drag up and down on a hit | It gets louder and softer, at a comfortable speed | works |
+| Drag left and right on the BPM | The tempo changes at a comfortable speed | works |
+| Hold the iPad upright, open the rings panel, close the app completely and open it again | The panel may slide in, but it's never empty | works |
 
 ### 20. Where should swung hits sit on the circle?
 **Blocking progress?** No.
@@ -60,7 +60,7 @@ With swing on (under Feel), every second hit sounds a little late. On the circle
 
 To see it, open Feel and move the swing up.
 
-**Your answer:**
+**Your answer:** working
 
 ### 16. How do the drum sounds and presets sound?
 **Blocking progress?** No.
@@ -81,7 +81,7 @@ loudness between presets: each file was turned down by a different amount.
 
 **Default:** keep the sounds and the presets.
 
-**Your answer:**
+**Your answer:** 
 
 ### 17. Cut the silence at the start of imported samples?
 **Blocking progress?** No.
@@ -103,9 +103,9 @@ so it would always play late.
 
 It's used exactly as you wrote it. The usual spelling of the word is "rhythm", which would give "Rhythmicle".
 
-**Default:** Rythmicle.
+**Default:** Rhythmicle.
 
-**Your answer:**
+**Your answer:** change to Rhythmicle
 
 
 ## Answered, or not needed now
