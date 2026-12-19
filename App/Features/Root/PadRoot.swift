@@ -8,6 +8,8 @@ struct PadRoot: View {
         case library = "Library"
     }
 
+    let engine: EngineController
+
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Automatic keeps the sidebar open in landscape and closed in portrait, where it would cover the circle.
     @State private var columnVisibility = NavigationSplitViewVisibility.automatic
@@ -34,11 +36,14 @@ struct PadRoot: View {
             .padding()
             .navigationSplitViewColumnWidth(320)
         } detail: {
-            Text("Circle")
-                .toolbar {
-                    Button("Tap pad", systemImage: "hand.tap") { isTapPadShown = true }
-                    Button("Show rings", systemImage: "sidebar.trailing") { showsRings.wrappedValue.toggle() }
-                }
+            VStack {
+                Text("Circle")
+                DebugPlayer(engine: engine)
+            }
+            .toolbar {
+                Button("Tap pad", systemImage: "hand.tap") { isTapPadShown = true }
+                Button("Show rings", systemImage: "sidebar.trailing") { showsRings.wrappedValue.toggle() }
+            }
         }
         // Around the split view, not inside the detail column: there it takes away the button that opens the sidebar.
         .inspector(isPresented: showsRings) {

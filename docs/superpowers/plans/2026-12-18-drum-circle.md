@@ -945,7 +945,7 @@ No code. Done when every verification command prints what's listed.
   rebuild the source node with the new rate: new `RenderBridge` with the current song, the kit made again for the new rate
   by its `KitSource`, the same mode and current box, then, if it was playing, `.startAt(currentBox, countIn: false)`.
   Refresh `latency` in both cases. The decision (stop, rebuild and go on, or ignore) is a pure function with its own test. Background audio key is already in Info.plist (Task 1).
-- [ ] **Step 1: Write the failing bridge tests** (songs with `countInBars = 0` unless stated): `commandStartsPlayback` (send `.start`, render 512 →
+- [x] **Step 1: Write the failing bridge tests** (songs with `countInBars = 0` unless stated): `commandStartsPlayback` (send `.start`, render 512 →
   `position().isPlaying`), `publishedSongIsUsed` (publish song with kick at 0, start, render → non-zero frame 0),
   `retiredSongsAreReturned` (publish twice, render, `drainRetired()` releases one — check with a weak reference to a
   class box wrapper in the test), `midiEventsCarryHostTime` (hostTime 10.0, kick at frame 0 and 24_000 at 120 BPM →
@@ -953,13 +953,13 @@ No code. Done when every verification command prints what's listed.
   plan is B at beat 0 after count-in), `lastOfManyPublishedSongsIsHeard` (publish 100 songs without rendering, then
   render and drain → the last one plays), `songsAreNeverReleasedOnTheRenderThread`, `countInClicksAreNotMIDIEvents`; app
   test `lostOutputStopsPlayback` (output gone → stopped; new device connected → still running, same box).
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement `RenderBridge`.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Implement `EngineController` + `AudioSessionManager`.** Temporary debug button in the Circle area:
+- [x] **Step 2: Run** → FAIL. **Step 3: Implement `RenderBridge`.** **Step 4: Run** → PASS.
+- [x] **Step 5: Implement `EngineController` + `AudioSessionManager`.** Temporary debug button in the Circle area:
   "Play Rock preset" (loads `PresetLibrary` Rock, `apply`, `play`).
 - [ ] **Step 6: Verify on simulator** (XcodeBuildMCP build & run): tap the button, hear the beat; screenshot. Then on
   the iPad: lock the screen → playback continues; play music in another app → Rythmicle interrupts it (mix off);
   connect Bluetooth headphones while playing → goes on there; switch them off → playback stops. (No wired headphones.)
-- [ ] **Step 7: Commit** `"Render bridge and AVAudioEngine wiring"`.
+- [x] **Step 7: Commit** `"Render bridge and AVAudioEngine wiring"`.
 
 ### Task 14: Import a kit from Files
 
