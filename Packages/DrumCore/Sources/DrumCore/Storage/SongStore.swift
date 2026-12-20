@@ -52,13 +52,17 @@ public struct SongStore: Sendable {
     ///
     /// A song that could not be loaded again is refused. If the file being replaced is unreadable, a copy of it is
     /// kept beside the song.
-    public func save(_ song: Song) throws {
+    ///
+    /// - Returns: The song as `list` now shows it, so that nobody has to read every file again after each save.
+    @discardableResult
+    public func save(_ song: Song) throws -> SongSummary {
         let data = try Self.encode(song)
         _ = try Self.decode(data)
 
         guard let existing = try file(id: song.id) else {
             let url = directory.appendingPathComponent("\(song.id.uuidString).json")
-            return try data.write(to: url, options: .atomic)
+            try data.write(to: url, options: .atomic)
+            return Self.summary(song, url)
         }
         let backup = try (try? read(existing)) == nil ? copyAside(existing.url) : nil
         do {
@@ -67,6 +71,7 @@ public struct SongStore: Sendable {
             if let backup { try? FileManager.default.removeItem(at: backup) }
             throw error
         }
+        return Self.summary(song, existing.url)
     }
 
     public func delete(id: UUID) throws {
@@ -124,11 +129,12 @@ extension SongStore {
         return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 
+    private static func summary(_ song: Song, _ url: URL) -> SongSummary {
+        SongSummary(id: song.id, name: song.name, updatedAt: song.updatedAt, isReadable: true, fileURL: url)
+    }
+
     private func summary(_ file: File) -> SongSummary {
-        if let song = try? read(file) {
-            return SongSummary(id: file.id, name: song.name, updatedAt: song.updatedAt, isReadable: true,
-                               fileURL: file.url)
-        }
+        if let song = try? read(file) { return Self.summary(song, file.url) }
         let attributes = try? FileManager.default.attributesOfItem(atPath: file.url.path)
         return SongSummary(id: file.id, name: file.url.lastPathComponent,
                            updatedAt: attributes?[.modificationDate] as? Date ?? .distantPast, isReadable: false,

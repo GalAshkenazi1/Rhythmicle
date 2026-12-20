@@ -5,13 +5,12 @@ import Testing
 @testable import DrumCircle
 
 @MainActor @Suite struct AppModelTests {
-    private let engine = FakeEngine()
+    private let temp = TempLibrary()
+    private var engine: FakeEngine { temp.engine }
     private let layout = CircleLayout(size: CGSize(width: 600, height: 600), ringCount: 3)
 
     private func model(_ song: Song? = nil) throws -> AppModel {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        return AppModel(store: try SongStore(directory: directory), engine: engine, presets: try PresetLibrary.load(),
-                        song: song ?? .blank(name: "Test"))
+        try temp.launch(song: song ?? .blank(name: "Test"))
     }
 
     /// Boxes A, B and C, in Jam mode.
@@ -25,9 +24,7 @@ import Testing
     // MARK: Song
 
     @Test func startsWithTheRockPreset() throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let model = AppModel(store: try SongStore(directory: directory), engine: engine,
-                             presets: try PresetLibrary.load())
+        let model = try temp.launch()
         #expect(model.song.name == "Rock")
         #expect(model.genre == "rock")
         #expect(engine.songs.last == model.song)
@@ -608,7 +605,8 @@ import Testing
         songs.append(song)
     }
 
-    func apply(kit: @escaping KitMaker.Source) {}
+    private(set) var kitCount = 0
+    func apply(kit: @escaping KitMaker.Source) { kitCount += 1 }
 
     /// In its first bar, with blocks that have just gone out.
     func currentPosition() -> PlaybackPosition {

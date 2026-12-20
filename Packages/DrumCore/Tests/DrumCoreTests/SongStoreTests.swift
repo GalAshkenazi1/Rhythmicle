@@ -69,6 +69,21 @@ private func isUnreadable(_ error: any Error) -> Bool {
     #expect(try temp.fileNames() == ["\(saved.id.uuidString).json"])
 }
 
+@Test func saveReturnsWhatTheListShows() throws {
+    let temp = try TempStore()
+    var s = song("First")
+    func check(_ summary: SongSummary) {
+        let listed = temp.store.list().first { $0.id == s.id }
+        #expect(summary.id == listed?.id && summary.name == listed?.name && summary.isReadable == listed?.isReadable)
+        #expect(summary.fileURL.lastPathComponent == listed?.fileURL.lastPathComponent)
+        #expect(milliseconds(summary.updatedAt) == listed.map { milliseconds($0.updatedAt) })
+    }
+    check(try temp.store.save(s))
+    s.name = "Second"
+    s.updatedAt += 60.123
+    check(try temp.store.save(s))
+}
+
 @Test func savingAgainReplacesTheSong() throws {
     let temp = try TempStore()
     var s = song("First")
